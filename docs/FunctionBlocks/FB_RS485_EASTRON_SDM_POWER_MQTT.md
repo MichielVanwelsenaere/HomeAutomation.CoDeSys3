@@ -81,7 +81,7 @@ Eastron SDM630 datasheet:
 | `MQTTPublishPrefix` | POINTER TO STRING |  | Pointer to the MQTT publish prefix used for this block. The function block name is appended automatically. |
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -121,6 +121,14 @@ MQTT publish topic is a concatenation of the publish prefix, the function block 
 | output       | MQTT topic suffix | Unit         |
 |:-------------|:------------------|:------------------|
 | ACTIVEPOWER |  `/ACTP` | Watts
+
+Each of this block's Home Assistant discovery configs, the device's own Availability
+and Log entities among them, is marked as the publish queue takes it, and the block
+counts as announced - `bInitMqttDiscoveryDone` - only once all of them have been.
+Until then the self-wiring prologue calls `InitMqttDiscovery` again on every cycle,
+and only the configs still missing are offered. A config that finds its lane full at
+startup is therefore announced a little later rather than not at all. An explicit
+caller gets the same by repeating the call until that flag is set.
 
 ### **Code example**
 

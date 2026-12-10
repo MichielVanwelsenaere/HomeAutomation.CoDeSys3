@@ -115,7 +115,7 @@ back as +655.35 °C and frost cannot be reported at all.
 | `MQTTPublishPrefix` | POINTER TO STRING |  | Pointer to the MQTT publish prefix used for this block. The function block name is appended automatically. |
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -167,6 +167,14 @@ Naturally `/TEMP` will only be published by the OWD if the physical sensor expos
 | AIR_QUALITY | `/AIRQ` | ppm 
 | DEW_POINT | `/DEWP` | °C 
 | BRIGHTNESS | `/BNESS` | Lux
+
+Each of this block's Home Assistant discovery configs, the device's own Availability
+and Log entities among them, is marked as the publish queue takes it, and the block
+counts as announced - `bInitMqttDiscoveryDone` - only once all of them have been; only
+the configs still missing are offered on a retry. This block has no self-wiring
+prologue, so its caller has to call `InitMqttDiscovery` every cycle until that flag is
+set - `PRG_RS485` does it from `RS485_RUN`. Once the flag is set the call does
+nothing.
 
 ### **Code example**
 

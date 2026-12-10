@@ -157,6 +157,15 @@ a block's first body call — so self-wiring them while leaving discovery in the
 action would make that discovery call fire too early and silently announce
 nothing.
 
+A self-wired block's prologue also retries its own discovery: it calls
+`InitMqttDiscovery*` on every cycle until `bInitMqttDiscoveryDone` is set, and
+every block sets it only once its configs are actually queued. An explicit caller
+gets that retry only by repeating the call itself. `PRG_HVAC` does so for the
+collector — it wires it in `HVAC_INIT`, which runs once, and announces it from
+`HVAC_RUN` until every named circuit is queued — and `PRG_RS485` does the same for
+the DucoBox and the 1-Wire sensor hub, wired in `RS485_INIT` and announced from
+`RS485_RUN`. The call is a no-op once it has succeeded.
+
 `FB_RS485_DUCO_DUCOBOX_FOCUS_MQTT` self-wires too, and shows what that means for a
 block that speaks for more than itself. `FriendlyName` names the box; each component
 is named by the `AddNode` call that registered it, and is announced as its own Home

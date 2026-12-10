@@ -96,7 +96,7 @@ TIME ──┤ PollIntervalOverride            DISTANCE ├── UINT
 | `MQTTPublishPrefix` | POINTER TO STRING |  | Pointer to the MQTT publish prefix used for this block. The function block name is appended automatically. |
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -210,6 +210,14 @@ Set `FriendlyName` at the declaration and the block wires itself; see the code e
 Publishing the state always and the distance only when it is good is what lets a reader tell a
 held reading from a fresh one. A sensor pointed at nothing, or at something beyond 4 m, reports
 a state other than `0` and its distance simply stops updating.
+
+Each of this block's Home Assistant discovery configs, the device's own Availability
+and Log entities among them, is marked as the publish queue takes it, and the block
+counts as announced - `bInitMqttDiscoveryDone` - only once all of them have been.
+Until then the self-wiring prologue calls `InitMqttDiscovery` again on every cycle,
+and only the configs still missing are offered. A config that finds its lane full at
+startup is therefore announced a little later rather than not at all. An explicit
+caller gets the same by repeating the call until that flag is set.
 
 ### **Telling "unreachable" apart from "getting worse"**
 

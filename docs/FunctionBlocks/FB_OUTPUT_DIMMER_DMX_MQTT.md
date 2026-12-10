@@ -87,7 +87,7 @@ BOOL ──┤ RST                       │
 | `Qos_Dimm` | MQTT.QoS |  | MQTT QoS used for the dimmer value events. |
 | `Delta_Dimm` | INT |  | Resolution of the dimmer events: only publish once the value has moved by at least this much. The final value is always published, so MQTT and the output never drift apart. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -127,6 +127,13 @@ Requires method call `InitMQTT` to enable MQTT capabilities.
 | **Output changes: OUT** | A change is detected on output `OUT`. (\*) | `0-255`      | configured in method call `InitMQTT` | `TRUE`      | no                   |
 
 (\*): MQTT publish topic is a concatenation of the publish prefix variable, the function block name and the name of the output.
+
+The Home Assistant discovery config is offered until the publish queue takes it:
+`bInitMqttDiscoveryDone` stays FALSE until then, and the self-wiring prologue calls
+`InitMqttDiscovery` again on every cycle. A config that finds its lane full at
+startup is therefore announced a little later rather than not at all. An explicit
+caller gets the same by repeating the call until that flag is set; once it is, the
+call does nothing.
 
 ### **MQTT subscribe behavior**
 

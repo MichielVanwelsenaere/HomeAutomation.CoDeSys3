@@ -50,7 +50,7 @@ ARRAY [1..ciValveCount] OF BOOL ──┤ THERMOSTAT               VALVE ├─�
 | `MQTTPublishPrefix` | POINTER TO STRING |  | Pointer to the MQTT publish prefix used for this block. The function block name is appended automatically. |
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -69,7 +69,14 @@ Home Assistant entities and orphans their retained discovery configs.
 Array elements cannot be named as formal parameters, so a caller assigns the
 inputs, calls the block, then reads the outputs. `NameValve` likewise travels as a
 whole array, so the caller needs somewhere to hold it — with a bound matching
-`ciValveCount` in the block:
+`ciValveCount` in the block.
+
+`InitMqttDiscovery` sets `bInitMqttDiscoveryDone` only once the config of every
+named circuit has been taken by the publish queue, so call it until that flag is
+set rather than once. A config that finds its lane full at startup is then offered
+again on the next cycle; a single call would leave that valve missing from Home
+Assistant until the next restart. A retry offers only the circuits whose config has
+not been taken yet.
 
 ```ST
 // declaration
@@ -78,9 +85,12 @@ asCollectorValveNames : ARRAY[1..8] OF STRING(100);
 // once, at startup, after InitMqtt
 asCollectorValveNames[1] := 'Radiator 1';
 asCollectorValveNames[2] := 'Radiator 2';
-fbPump2Collector.InitMqttDiscovery(ADR(GVL_MQTT.PLC_Device), asCollectorValveNames);
 
-// every cycle
+// every cycle, after InitMqtt - a no-op once every named circuit is announced
+IF NOT fbPump2Collector.bInitMqttDiscoveryDone THEN
+	fbPump2Collector.InitMqttDiscovery(ADR(GVL_MQTT.PLC_Device), asCollectorValveNames);
+END_IF
+
 fbPump2Collector.THERMOSTAT[1] := fbThermostat2.OUT;
 fbPump2Collector.THERMOSTAT[2] := fbThermostat3.OUT;
 fbPump2Collector.PUMP_MIN_ONTIME_ACTIVE := fbPump2.MIN_ONTIME_ACTIVE;

@@ -86,7 +86,7 @@ REAL ──┤ PlausibleMax                      │
 | `MQTTPublishPrefix` | POINTER TO STRING |  | Pointer to the MQTT publish prefix used for this block. The function block name is appended automatically. |
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 
-**`InitMqttDiscovery`** — Publishes the Home Assistant MQTT discovery config for the temperature sensor, including a per-entity availability topic so this one entity can go unavailable while the rest of the PLC stays up. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes the Home Assistant MQTT discovery config for the temperature sensor, including a per-entity availability topic so this one entity can go unavailable while the rest of the PLC stays up. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -127,6 +127,13 @@ it.
 One decimal, always, formatted from the integer rather than through `REAL_TO_STRING` — which
 would publish `21.299999` for a channel reading `213`. One decimal is all the module has, and
 all anyone should be told it has.
+
+The Home Assistant discovery config is offered until the publish queue takes it:
+`bInitMqttDiscoveryDone` stays FALSE until then, and the self-wiring prologue calls
+`InitMqttDiscovery` again on every cycle. A config that finds its lane full at
+startup is therefore announced a little later rather than not at all. An explicit
+caller gets the same by repeating the call until that flag is set; once it is, the
+call does nothing.
 
 ### **Lead resistance, and the one place to correct it**
 

@@ -92,11 +92,23 @@ load on this 32-bit target, which cannot tear.
 runs in its own task must use it. A discovery device takes its lane through
 `SetLane`, once, after init.
 
+**Both return whether the message was taken.** `TRUE` means it is queued; `FALSE`
+means its lane was full, the message was dropped and counted in `DroppedCount`.
+Anything that records what it has published must record it only on `TRUE`. A
+discovery config that is dropped and recorded as announced leaves its entity missing
+from Home Assistant, and a retained state that is dropped and recorded as sent stays
+wrong until the value happens to change again — for a value that changes once and
+holds, that is until the next restart. `PublishEntityConfig` passes the verdict on,
+and every `Create*Entity` returns it, which is how a block knows to announce again
+(see [MQTT discovery](MQTT_Discovery.md)).
+
 **Name the lane, do not count.** The constants exist so that a new producer picks a
 lane by naming the task it runs in; a bare number is how two tasks end up sharing
 one. Adding a lane is not free either: a slot holds a `STRING(1500)` payload and a
-`STRING(160)` topic, so it is about 1.8 kB, and the three lanes hold 341 slots each
-to keep the total at the 1024 the single ring had. Widening `ciLanes` without
+`STRING(160)` topic, so it is about 1.8 kB, and the three lanes are declared with 341
+slots each to keep the total at the 1024 the single ring had. OSCAT `INC1` wraps the
+indices at `ciLaneN - 1`, so a lane uses 340 of them and, keeping one free, carries
+339 messages. Widening `ciLanes` without
 narrowing `ciLaneN` adds roughly 600 kB of static RAM per lane.
 
 ### **Reading its state**
@@ -105,6 +117,7 @@ narrowing `ciLaneN` adds roughly 600 kB of static RAM per lane.
 |:--|:--|:--|
 | `HasMessage()` | METHOD : BOOL | Something is queued. This is what the drain loop gates on. |
 | `IsFull()` | METHOD : BOOL | No room for another message. Reports full one slot early. |
+| `HasRoomOn(Lane, Count)` | METHOD : BOOL | The lane has room for `Count` more messages right now. A stale read can only make the lane look fuller than it is, so it can say "not yet" when there was room, never the reverse. A discovery device asks it before composing a config. |
 | `DroppedCount` | VAR_OUTPUT : UDINT | Messages discarded because a lane was full. Should stay at 0. It rides in the RS485 diagnostic as `drop=`. |
 
 `HasMessage()` and `IsFull()` are **methods, not flags** — call them, do not read a
@@ -118,7 +131,8 @@ apart, and both the producers and the consumer would have to write it — leavin
 non-empty lane looking empty, where the workers stop draining and a retained state
 change sits unsent, or clearing `IsFull()` while the lane really is full, where a
 writer overwrites a message not yet sent. Reporting full one slot early is what pays
-for computing them instead, and is why a lane of 341 slots carries 340 messages. `HasMessage()` answers for
+for computing them instead, and is why a lane whose indices run 0 to 339 carries
+339 messages. `HasMessage()` answers for
 any lane; `GetMessage` picks up where the last drain left off, so a loud lane cannot
 starve a quiet one.
 
@@ -151,6 +165,14 @@ out; steady-state publishing is unaffected, because each block's own state publi
 name their task's lane. Giving it a lane per caller means either a discovery device
 per task or a lane argument threaded through every `Create*Entity`, and neither has
 been done.
+
+The HVAC blocks are the case that matters. They run in HvacTask and announce through
+`GVL_MQTT.PLC_Device`, so their discovery configs go onto lane 0, which MainTask owns,
+and the device's reused discovery structs are filled from both tasks. A discovery
+config that is offered again until the queue takes it widens that window: the HVAC
+blocks write to lane 0 for as long as it stays full at startup, which is exactly when
+MainTask is writing to it hardest. Giving the HVAC blocks a discovery device of their
+own, on their own lane, is the follow-up.
 
 ## MQTT Birth and Last Will message
 
@@ -255,6 +277,6 @@ GVL_MQTT.PLC_Device.SendLogMessage(str := 'Init finished', instance := 'PRG_MAIN
 ```
 
 The payload is `instance | str`, retained, so the entity holds the last message
-across a restart. `PublishEntityConfig` calls it on `THIS^` for every entity a
-device announces, which is why a device's log shows its own discovery trace even
+across a restart. `PublishEntityConfig` calls it on `THIS^` for every entity config
+the queue takes, which is why a device's log shows its own discovery trace even
 when nothing else logs to it.

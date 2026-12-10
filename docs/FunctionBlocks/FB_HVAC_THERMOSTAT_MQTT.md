@@ -57,7 +57,7 @@ BOOL ──┤ SENSOR_VALID            │
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 | `pMqttCallbackCollector` | POINTER TO MQTT.CallbackCollector |  | Pointer to the callback collector this block registers with to receive subscription messages. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -115,6 +115,11 @@ Requires method call `InitMQTT` to enable MQTT capabilities.
 | **allowed range is published** | The configured `MinAllowedTemp` / `MaxAllowedTemp` bounds. | `/MIN_TEMP`, `/MAX_TEMP` | real value | 2 | `TRUE` | yes |
 
 MQTT publish topic is a concatenation of the publish prefix and the function block name, followed by the topic suffix listed above where applicable.
+
+The Home Assistant discovery config is offered until the publish queue takes it:
+`bInitMqttDiscoveryDone` stays FALSE until then, and the self-wiring prologue calls
+`InitMqttDiscovery` again on every cycle. A config that finds its lane full at
+startup is therefore announced a little later rather than not at all.
 
 ### **MQTT subscribe behavior**
 

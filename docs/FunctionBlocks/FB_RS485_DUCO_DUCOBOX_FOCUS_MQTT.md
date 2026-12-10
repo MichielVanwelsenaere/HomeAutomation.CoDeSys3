@@ -75,7 +75,7 @@ DUCO DUCOBOX Focus data:
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 | `pMqttCallbackCollector` | POINTER TO MQTT.CallbackCollector |  | Pointer to the callback collector this block registers with to receive subscription messages. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -164,6 +164,18 @@ crosses them with an exception rather than zeroes — so the six measurements an
 zone number cannot be fetched in one ten-register read. The zone only changes when
 the network is re-paired, so it is requested when a node's type is first
 established and not polled after that.
+
+Each of the box's own Home Assistant discovery configs is marked once it is settled -
+taken by the publish queue, or found unbuildable and logged - and the box counts as
+announced (`bInitMqttDiscoveryDone`) only once all of them are; until then
+`InitMqttDiscovery` has to be called again, and it offers only the configs still
+missing. The components follow the same rule, one at a time, without waiting for the
+box's own announcement to complete: a component counts as announced only once every
+config of its entity set is settled, the sweep offers the same component again until
+then, and only its missing configs are sent. The device object is shared between the
+box and its components, so each announcement sets its identity first, and a component
+that changes type starts its announcement afresh - including logging again any config
+that cannot be built.
 
 ### **MQTT subscribe behavior**
 Subscribing takes the same wiring as publishing above — the self-wiring prologue, or an
