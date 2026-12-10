@@ -30911,6 +30911,11 @@ END_CASE
                         <xhtml xmlns="http://www.w3.org/1999/xhtml"> variables to work with Mqttbuffer </xhtml>
                       </documentation>
                     </variable>
+                    <variable name="udiDispatched">
+                      <type>
+                        <UDINT />
+                      </type>
+                    </variable>
                     <variable name="fbSubscriberFbOutputSwitchMqtt">
                       <type>
                         <derived name="MQTT.MQTTSubscribe" />
@@ -30948,6 +30953,17 @@ END_CASE
                       <initialValue>
                         <simpleValue value="40" />
                       </initialValue>
+                    </variable>
+                    <variable name="cudiMaxDispatchPerCycle">
+                      <type>
+                        <UDINT />
+                      </type>
+                      <initialValue>
+                        <simpleValue value="4" />
+                      </initialValue>
+                      <documentation>
+                        <xhtml xmlns="http://www.w3.org/1999/xhtml"> Messages handed to the workers per cycle. See MQTT_PUBLISH. </xhtml>
+                      </documentation>
                     </variable>
                   </localVars>
                   <localVars>
@@ -31109,11 +31125,26 @@ END_IF
 (* Check if Mqtt is initialized AND if there are elements on the queue to process AND if a stMQTTBirthMessage has been published successfully *)
 IF initMqtt AND GVL_MQTT.fbMqttPublishQueue.HasMessage() AND bMQTTPublishBirth = FALSE AND fbMQTTBirthPublisher.SendDone THEN	
 	(* Loop through all free afbPublishers untill there are no more elements in the queue or no more free afbPublishers *)
+	(* ...but hand out at most cudiMaxDispatchPerCycle messages per cycle.
+
+	   Filling every free worker in one cycle turns a burst into up to forty
+	   simultaneous QoS 2 retained publishes through one client, and some of them
+	   never reach the broker: about one in ten of a startup burst, measured
+	   across a download. DroppedCount stays 0 and every worker reports SendDone,
+	   so nothing in this program sees the loss. At this task's 20 ms interval
+	   four per cycle is two hundred a second, so a startup burst drains in a
+	   few seconds; the queue holds the remainder meanwhile, which is what it is
+	   for. *)
+	udiDispatched := 0;
 	FOR udiI:=0 TO (cudiPublishers-1) DO			
 		(* use the afbPublishers that are free  *)
 		IF afbPublishers[udiI].SendDone AND GVL_MQTT.fbMqttPublishQueue.HasMessage() THEN	
 			(* Pass message from the queue to a publisher *)
 			afbPublishers[udiI].PublishMessage(MqttMessage:= GVL_MQTT.fbMqttPublishQueue.GetMessage());
+			udiDispatched := udiDispatched + 1;
+			IF udiDispatched &gt;= cudiMaxDispatchPerCycle THEN
+				EXIT;
+			END_IF
 		ELSIF NOT GVL_MQTT.fbMqttPublishQueue.HasMessage() THEN
 			(* Queue is empty, jump out of the for loop	*)
 			EXIT;	

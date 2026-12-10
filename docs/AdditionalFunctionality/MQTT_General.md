@@ -73,6 +73,21 @@ Every block publishes by handing a message to `GVL_MQTT.fbMqttPublishQueue`.
 `FB_MQTT_PUBLISH_WORKER` instances — `PRG_MQTT.cudiPublishers` of them, which is
 also what the pool array is sized from — and those do the actual sending.
 
+**At most `PRG_MQTT.cudiMaxDispatchPerCycle` messages leave the queue per cycle**,
+four, however many workers are free. All forty workers share one MQTT client, and
+starting a publish on every free worker in the same cycle loses some of them below the
+level anything here counts: `DroppedCount` stays 0 and every worker reports
+`SendDone`, yet the broker never receives the message. In a broker capture across a
+download, about one retained topic in ten of the startup burst went missing that way
+without the limit - a discovery config here, a dimmer state there, at random - and
+none with it, on a controller whose MQTT task was freewheeling. A retained topic that
+is lost stays wrong at the broker until its value changes again.
+
+This project runs the MQTT task every 20 ms, where four per cycle is a hard cap of two
+hundred messages a second: a startup burst of a few hundred drains in a few seconds,
+and the queue holds the remainder meanwhile, which is what it is for. Raise the limit
+only with a broker capture to show the burst still arrives whole.
+
 ### **One lane per producing task**
 
 The queue is not one ring. It is a ring **per producing task**, drained round-robin
