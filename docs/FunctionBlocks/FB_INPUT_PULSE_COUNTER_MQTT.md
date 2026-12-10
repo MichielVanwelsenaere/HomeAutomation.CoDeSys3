@@ -209,6 +209,11 @@ startup is therefore announced a little later rather than not at all. An explici
 caller gets the same by repeating the call until that flag is set; once it is, the
 call does nothing.
 
+A total - including the 0 published after a start - is recorded as published only once
+the publish queue has taken it. Until then it stays pending and the newest total is
+offered again on every cycle, so a refused publish delays the count on the broker
+rather than losing it.
+
 ### **Code example**
 
 The declaration is the whole configuration — what the meter is through `FB_init`, the Home

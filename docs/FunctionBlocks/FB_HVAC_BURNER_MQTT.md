@@ -72,3 +72,8 @@ The Home Assistant discovery config is offered until the publish queue takes it:
 `bInitMqttDiscoveryDone` stays FALSE until then, and the self-wiring prologue calls
 `InitMqttDiscovery` again on every cycle. A config that finds its lane full at
 startup is therefore announced a little later rather than not at all.
+
+A change is recorded as published only once the publish queue has taken it. One that
+cannot be queued yet (MQTT not wired, or its lane full) is offered again on the next
+cycle, so the retained topic always catches up with the block. The startup publish
+likewise repeats until it has been taken.

@@ -105,6 +105,12 @@ startup is therefore announced a little later rather than not at all. An explici
 caller gets the same by repeating the call until that flag is set; once it is, the
 call does nothing.
 
+The cover state is worked out every cycle from the motor outputs and the travel timer,
+whether or not MQTT is ready, and published whenever it differs from what was last
+published - recorded only once the publish queue has taken it. A movement that starts
+or ends while the queue refuses messages is therefore still reported, as the state the
+cover is in by the time it can be.
+
 ### **MQTT subscribe behavior**
 
 Requires method call `InitMQTT` to enable MQTT capabilities.

@@ -155,3 +155,10 @@ Requires method call `InitMQTT` to enable MQTT capabilities.
 | **output changes: VALVE_X** | A change is detected on output `VALVE_X`. | `TRUE/FALSE` | 2 | `TRUE` | yes |
 
 MQTT publish topic is a concatenation of the publish prefix and the function block name.
+
+Each valve is published when its state differs from the state last published for it,
+and that record advances only once the publish queue has taken the message. A
+transition that cannot be queued yet (MQTT not wired, or the lane full) is therefore
+still pending on the next cycle, which matters for a valve that opens once and then
+stays open. Each circuit also owes one publish after a start, on its own, so a retry
+offers only the circuits still missing.

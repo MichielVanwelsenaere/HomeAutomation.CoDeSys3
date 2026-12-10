@@ -135,6 +135,12 @@ startup is therefore announced a little later rather than not at all. An explici
 caller gets the same by repeating the call until that flag is set; once it is, the
 call does nothing.
 
+The temperature and the availability are each recorded as published only once the
+publish queue has taken them; one that cannot be queued yet (MQTT not wired, or its
+lane full) is offered again on the next cycle. Availability is compared with what was
+last published rather than taken from an edge of `Fault`, so a fault that appears or
+clears while the queue refuses messages is still reported.
+
 ### **Lead resistance, and the one place to correct it**
 
 Both RTD modules this block is used with measure **2-conductor**. Nothing compensates for the

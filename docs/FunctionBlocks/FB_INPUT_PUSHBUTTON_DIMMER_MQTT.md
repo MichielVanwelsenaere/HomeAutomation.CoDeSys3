@@ -125,6 +125,12 @@ again on every cycle, and only the configs still missing are offered. A config t
 finds its lane full at startup is therefore announced a little later rather than not
 at all. An explicit caller gets the same by repeating the call until that flag is set.
 
+`DIM`, `Q`, `DBL` and `P_LONG` are recorded as published only once the publish queue
+has taken them; one that cannot be queued yet (MQTT not wired, or its lane full) is
+offered again on the next cycle. `P_LONG` is compared with what was last published
+rather than taken from an edge. The `SINGLE`, `DOUBLE` and `LONG` presses are events:
+a press the queue refuses is dropped rather than delivered late.
+
 ### **Home Assistant entities**
 
 | Entity | Platform | State topic | Behaviour |

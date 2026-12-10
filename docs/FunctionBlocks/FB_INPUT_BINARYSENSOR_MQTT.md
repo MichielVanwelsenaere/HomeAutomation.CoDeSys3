@@ -79,6 +79,14 @@ startup is therefore announced a little later rather than not at all. An explici
 caller gets the same by repeating the call until that flag is set; once it is, the
 call does nothing.
 
+The state is published whenever the debounced output differs from what was last
+published, and recorded only once the publish queue has taken it, so a change that
+cannot be queued yet (MQTT not wired, or its lane full) is offered again on the next
+cycle. The startup publish repeats until it has been taken. `EVENT`, `EVENT_R` and
+`EVENT_F` are one-cycle edges; the published state is not tied to them, so a short
+pulse that comes and goes while the queue refuses messages leaves the topic at the
+current state rather than reporting the pulse.
+
 ### **Code example**
 
 Declaration — `FriendlyName` is all the wiring this block needs:

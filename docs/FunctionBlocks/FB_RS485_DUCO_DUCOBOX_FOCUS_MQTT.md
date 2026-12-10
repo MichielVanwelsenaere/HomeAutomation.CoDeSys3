@@ -177,6 +177,12 @@ box and its components, so each announcement sets its identity first, and a comp
 that changes type starts its announcement afresh - including logging again any config
 that cannot be built.
 
+The box's and the components' values are published when they change and on the five-
+minute refresh, and a set of values counts as published only once the queue has taken
+all of it; otherwise the next read offers it again. A component's type, published when
+it changes, and its zone, published once read, are each offered again on every read
+until the queue has taken them.
+
 ### **MQTT subscribe behavior**
 Subscribing takes the same wiring as publishing above — the self-wiring prologue, or an
 `InitMqtt` call of your own.

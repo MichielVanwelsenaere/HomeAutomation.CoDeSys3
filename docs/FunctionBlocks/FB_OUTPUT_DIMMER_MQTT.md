@@ -126,6 +126,13 @@ startup is therefore announced a little later rather than not at all. An explici
 caller gets the same by repeating the call until that flag is set; once it is, the
 call does nothing.
 
+`OUT` and `Q` are recorded as published only once the publish queue has taken them;
+one that cannot be queued yet (MQTT not wired, or its lane full) is offered again on
+the next cycle, and each owes one publish after a start on its own. The output is
+restored from its persistent copy once, at startup, and that copy is the last value
+the queue accepted - so a level set while the queue was refusing messages, and lost to
+a power cut before it could be published, is restored as the level before it.
+
 ### **MQTT subscribe behavior**
 
 Requires method call `InitMQTT` to enable MQTT capabilities.

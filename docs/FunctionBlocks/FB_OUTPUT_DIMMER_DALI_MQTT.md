@@ -164,6 +164,13 @@ prologue, so its caller has to call `InitMqttDiscovery` every cycle after `InitM
 until that flag is set - from a cyclic action, not an init step that runs once. Once
 the flag is set the call does nothing.
 
+The brightness and the on/off state are published whenever they differ from what was
+last published, when a command asks for its value to be echoed, and once after a start
+- each on its own - and are recorded only once the publish queue has taken them. One
+that cannot be queued yet (MQTT not wired, or its lane full) is offered again on the
+next cycle. The dimmer can be operated before MQTT is wired; nothing is published
+until it is.
+
 ### **MQTT subscribe behavior**
 
 Requires method call `InitMQTT` to enable MQTT capabilities.

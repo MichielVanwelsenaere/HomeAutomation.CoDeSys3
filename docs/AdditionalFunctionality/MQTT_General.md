@@ -102,6 +102,23 @@ holds, that is until the next restart. `PublishEntityConfig` passes the verdict 
 and every `Create*Entity` returns it, which is how a block knows to announce again
 (see [MQTT discovery](MQTT_Discovery.md)).
 
+Every block holds its retained state to the same rule. A publish-on-change tracker
+records the value last *taken by the queue*, not the value last offered, and nothing
+is offered before the block's MQTT is wired. A change that happens before then, or
+that meets a full lane, is published on the first cycle that can queue it - including
+a value that changes once and then holds, such as a valve that opens and stays open.
+What a block owes after a start is owed per topic, so a congested lane is offered only
+what is still missing. A state is compared with what was last published rather than
+taken from an edge, because an edge is gone after one cycle whether or not the publish
+could happen.
+
+Some publishers are left as they are on purpose. Button presses are events, not state:
+a press that cannot be queued is dropped rather than delivered late. RS485 readings
+and availability that are published on every poll, the DucoBox's heartbeat
+availability, settings read-backs that are re-read on the refresh, `SendLogMessage`,
+`FB_RS485_COMMISSIONER` and `BUS_COUNTERS` recover on their next publish and do not
+track what was taken.
+
 **Name the lane, do not count.** The constants exist so that a new producer picks a
 lane by naming the task it runs in; a bare number is how two tasks end up sharing
 one. Adding a lane is not free either: a slot holds a `STRING(1500)` payload and a
@@ -118,7 +135,7 @@ narrowing `ciLaneN` adds roughly 600 kB of static RAM per lane.
 | `HasMessage()` | METHOD : BOOL | Something is queued. This is what the drain loop gates on. |
 | `IsFull()` | METHOD : BOOL | No room for another message. Reports full one slot early. |
 | `HasRoomOn(Lane, Count)` | METHOD : BOOL | The lane has room for `Count` more messages right now. A stale read can only make the lane look fuller than it is, so it can say "not yet" when there was room, never the reverse. A discovery device asks it before composing a config. |
-| `DroppedCount` | VAR_OUTPUT : UDINT | Messages discarded because a lane was full. Should stay at 0. It rides in the RS485 diagnostic as `drop=`. |
+| `DroppedCount` | VAR_OUTPUT : UDINT | Messages refused because their lane was full, counted since start. A producer offers a refused state or discovery message again, so this counts refusals, not losses: one message refused on ten cycles and then delivered counts ten. 0 on a PLC whose lanes have never filled, which is the normal state; non-zero means a lane filled at some point, typically during startup while the broker connection was still coming up. It rides in the RS485 diagnostic as `drop=`. |
 
 `HasMessage()` and `IsFull()` are **methods, not flags** — call them, do not read a
 stored value. Both are computed from the read and write indices, so nothing shared is

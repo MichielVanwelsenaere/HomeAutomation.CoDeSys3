@@ -121,6 +121,14 @@ The Home Assistant discovery config is offered until the publish queue takes it:
 `InitMqttDiscovery` again on every cycle. A config that finds its lane full at
 startup is therefore announced a little later rather than not at all.
 
+Every topic is published when its value differs from what the publish queue last took,
+and recorded only once the queue takes it; one that cannot be queued yet (MQTT not
+wired, or its lane full) is offered again on the next cycle. Each topic also owes one
+publish after a start, on its own, so a congested lane is offered only what is still
+missing. `MODE` and `DESIRED_TEMP` are published from the block's own task in the same
+way, including the echo Home Assistant is owed when it sets one: `PublishReceived`
+only records the new value and that the echo is owed.
+
 ### **MQTT subscribe behavior**
 
 Requires method call `InitMQTT` to enable MQTT capabilities. Commands are executed by the FB if the topic `MQTTSubscribeTopic` matches the MQTT topic and the payload exists in the table below.

@@ -129,6 +129,11 @@ startup is therefore announced a little later rather than not at all. An explici
 caller gets the same by repeating the call until that flag is set; once it is, the
 call does nothing.
 
+A change is recorded as published only once the publish queue has taken it. One that
+cannot be queued yet (MQTT not wired, or its lane full) is offered again on the next
+cycle, so the retained topic always catches up with the block. The startup publish
+likewise repeats until it has been taken.
+
 ### **MQTT subscribe behavior**
 Requires method call `InitMQTT` to enable MQTT capabilities.
 Commands are executed by the FB if the topic `MQTTSubscribeTopic` matches the MQTT topic and the payload exists in the table below.

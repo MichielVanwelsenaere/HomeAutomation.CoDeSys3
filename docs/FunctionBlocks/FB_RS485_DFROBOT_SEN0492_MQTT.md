@@ -219,6 +219,10 @@ and only the configs still missing are offered. A config that finds its lane ful
 startup is therefore announced a little later rather than not at all. An explicit
 caller gets the same by repeating the call until that flag is set.
 
+The availability verdict is published when it changes and once at startup, and is
+recorded only once the publish queue has taken it; a verdict that cannot be queued yet
+is offered again on the next transaction.
+
 ### **Telling "unreachable" apart from "getting worse"**
 
 Two signals, because they answer different questions and one cannot do both jobs.

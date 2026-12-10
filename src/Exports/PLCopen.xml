@@ -2331,6 +2331,16 @@ start, deterministically. That is not a plausible-looking value like an RTD's
               </documentation>
             </variable>
           </inputVars>
+          <localVars>
+            <variable name="bPublishedQ">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The state last taken by the publish queue.</xhtml>
+              </documentation>
+            </variable>
+          </localVars>
           <addData>
             <data name="http://www.3s-software.com/plcopenxml/pouinheritance" handleUnknown="implementation">
               <Inheritance>
@@ -2403,24 +2413,19 @@ EVENT := fbRTrig.Q OR fbFTrig.Q;
 EVENT_R := fbRTrig.Q;
 EVENT_F := fbFTrig.Q;
 
-IF (fbRTrig.Q OR (bStartup AND fbDebounce.Q)) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := 'ON',
-		Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-	bStartup:=FALSE;	
-END_IF
-
-IF (fbFTrig.Q OR (bStartup AND NOT(fbDebounce.Q))) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := 'OFF',
-		Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-	bStartup:=FALSE;	
+(* Published whenever the output differs from what was last published, and once
+   at startup, and recorded only once the queue has taken it. EVENT, EVENT_R and
+   EVENT_F above still come from the edges; the publish does not, because an
+   edge is gone after one cycle whether or not it could be sent. *)
+IF ((bPublishedQ &lt;&gt; fbTurnOffDelayTimer.Q) OR bStartup) AND bInitMqttDone THEN
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := SEL(fbTurnOffDelayTimer.Q, 'OFF', 'ON'),
+			Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE) THEN
+		bPublishedQ := fbTurnOffDelayTimer.Q;
+		bStartup := FALSE;
+	END_IF
 END_IF</xhtml>
           </ST>
         </body>
@@ -2776,6 +2781,16 @@ SUPER^.InitBaseMqtt();
               </documentation>
             </variable>
           </localVars>
+          <localVars>
+            <variable name="liPendingMicro">
+              <type>
+                <LINT />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The total the pending publish carries.</xhtml>
+              </documentation>
+            </variable>
+          </localVars>
           <addData>
             <data name="http://www.3s-software.com/plcopenxml/pouinheritance" handleUnknown="implementation">
               <Inheritance>
@@ -2863,8 +2878,7 @@ fbPublishGap(IN := TRUE, PT := ctMinPublishInterval);
 IF bInitMqttDone THEN
 	IF bStartup THEN
 		sPayload := '0';
-		liPublishedMicro := 0;
-		bStartup := FALSE;
+		liPendingMicro := 0;
 		bPublish := TRUE;
 	ELSIF fbHeartbeat.Q OR ((liTotalMicro &lt;&gt; liPublishedMicro) AND fbPublishGap.Q) THEN
 		(* Formatted from the integer rather than through LREAL_TO_STRING, which
@@ -2877,18 +2891,24 @@ IF bInitMqttDone THEN
 			END_WHILE
 			sPayload := CONCAT(CONCAT(sPayload, '.'), sFraction);
 		END_IF
-		liPublishedMicro := liTotalMicro;
+		liPendingMicro := liTotalMicro;
 		bPublish := TRUE;
 	END_IF
 
+	(* The total, the gap timer and the startup zero are committed only once the
+	   queue has taken the message. Until then bPublish stays set and the newest
+	   payload is offered again. *)
 	IF bPublish THEN
-		pMqttPublishQueue^.AddMessage(
-			Payload := sPayload,
-			Topic := CONCAT(THIS^.sMQTTPublishTopic, '/TOTAL'),
-			Qos := MQTT.QoS.ExactlyOnce,
-			MqttRetain := TRUE);
-		fbPublishGap(IN := FALSE);
-		bPublish := FALSE;
+		IF pMqttPublishQueue^.AddMessage(
+				Payload := sPayload,
+				Topic := CONCAT(THIS^.sMQTTPublishTopic, '/TOTAL'),
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			liPublishedMicro := liPendingMicro;
+			bStartup := FALSE;
+			fbPublishGap(IN := FALSE);
+			bPublish := FALSE;
+		END_IF
 	END_IF
 END_IF
 </xhtml>
@@ -3235,15 +3255,13 @@ END_IF
                 <derived name="OSCAT_BUILDING.CLICK_MODE" />
               </type>
             </variable>
-            <variable name="fbPLongRTrig">
+            <variable name="bPublishedPLong">
               <type>
-                <derived name="Standard.R_TRIG" />
+                <BOOL />
               </type>
-            </variable>
-            <variable name="fbPLongFTrig">
-              <type>
-                <derived name="Standard.F_TRIG" />
-              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The P_LONG state last taken by the publish queue.</xhtml>
+              </documentation>
             </variable>
             <variable name="byPreviousDim">
               <type>
@@ -3481,8 +3499,6 @@ fbDetectpush(
 	TP_LONG=&gt; LONG, 
 	T_LONG:= T_long);
 	
-fbPLongRTrig(CLK:=fbDetectpush.LONG);
-fbPLongFTrig(CLK:=fbDetectpush.LONG);
 
 (* The dim level is state, not an event, so it is published retained: after a
    Home Assistant restart the sensor gets its value back from the broker instead
@@ -3498,34 +3514,37 @@ fbPLongFTrig(CLK:=fbDetectpush.LONG);
 IF bInitMqttDone AND OutputDimmer
 	AND (NOT bDimPublished
 		OR ((ABS(BYTE_TO_INT(byPreviousDim) - BYTE_TO_INT(DIM)) &gt;= Delta_Dimm OR PB = FALSE) AND DIM &lt;&gt; byPreviousDim)) THEN
-	byPreviousDim := DIM;
-	bDimPublished := TRUE;
-	pMqttPublishQueue^.AddMessage(		
-		Payload := BYTE_TO_STRING(DIM),
-		Topic := CONCAT(sMQTTPublishTopic, '/DIM'),
-		Qos := Qos_Dimm,
-		MqttRetain := TRUE
-	);
+	IF pMqttPublishQueue^.AddMessage(		
+			Payload := BYTE_TO_STRING(DIM),
+			Topic := CONCAT(sMQTTPublishTopic, '/DIM'),
+			Qos := Qos_Dimm,
+			MqttRetain := TRUE
+		) THEN
+		byPreviousDim := DIM;
+		bDimPublished := TRUE;
+	END_IF
 END_IF
 
 IF fbDimmer.Q &lt;&gt; bPreviousQ AND bInitMqttDone THEN
-	bPreviousQ:=fbDimmer.Q;
-	pMqttPublishQueue^.AddMessage(
-		Payload := BOOL_TO_STRING(fbDimmer.Q),
-		Topic := CONCAT(sMQTTPublishTopic, '/Q'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := BOOL_TO_STRING(fbDimmer.Q),
+			Topic := CONCAT(sMQTTPublishTopic, '/Q'),
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE
+		) THEN
+		bPreviousQ:=fbDimmer.Q;
+	END_IF
 END_IF
 
 IF fbDimmer.DBL &lt;&gt; bPreviousDBL AND bInitMqttDone THEN
-	bPreviousDBL:=fbDimmer.DBL;
-	pMqttPublishQueue^.AddMessage(
-		Payload := BOOL_TO_STRING(fbDimmer.DBL),
-		Topic := CONCAT(sMQTTPublishTopic, '/DBL'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := BOOL_TO_STRING(fbDimmer.DBL),
+			Topic := CONCAT(sMQTTPublishTopic, '/DBL'),
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE
+		) THEN
+		bPreviousDBL:=fbDimmer.DBL;
+	END_IF
 END_IF
 
 (* The three press payloads are JSON because the entity announced for them is a
@@ -3558,13 +3577,18 @@ IF fbDetectpush.TP_LONG AND bInitMqttDone THEN
 	);
 END_IF
 
-IF (fbPLongRTrig.Q OR fbPLongFTrig.Q) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := BOOL_TO_STRING(fbDetectpush.LONG),
-		Topic := CONCAT(sMQTTPublishTopic,'/P_LONG'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
+(* P_LONG is state, so it is compared with what was last published rather than
+   taken from an edge, which would be gone after one cycle whether or not the
+   publish could happen. *)
+IF (bPublishedPLong &lt;&gt; fbDetectpush.LONG) AND bInitMqttDone THEN
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := BOOL_TO_STRING(fbDetectpush.LONG),
+			Topic := CONCAT(sMQTTPublishTopic,'/P_LONG'),
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE
+		) THEN
+		bPublishedPLong := fbDetectpush.LONG;
+	END_IF
 END_IF
 </xhtml>
           </ST>
@@ -4253,15 +4277,13 @@ END_IF		</xhtml>
                 <derived name="Standard.TON" />
               </type>
             </variable>
-            <variable name="fbFaultEdge">
+            <variable name="bPublishedFault">
               <type>
-                <derived name="Standard.R_TRIG" />
+                <BOOL />
               </type>
-            </variable>
-            <variable name="fbHealEdge">
-              <type>
-                <derived name="Standard.F_TRIG" />
-              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The availability last taken by the publish queue: TRUE for offline.</xhtml>
+              </documentation>
             </variable>
             <variable name="bStartup">
               <type>
@@ -4628,14 +4650,15 @@ IF bInitMqttDone AND Valid THEN
 		sPayload := CONCAT(sPayload, '.');
 		sPayload := CONCAT(sPayload, INT_TO_STRING(iTenth));
 
-		pMqttPublishQueue^.AddMessage(
-			Payload := sPayload,
-			Topic := CONCAT(THIS^.sMQTTPublishTopic, '/TEMP'),
-			Qos := MQTT.QoS.ExactlyOnce,
-			MqttRetain := TRUE);
+		IF pMqttPublishQueue^.AddMessage(
+				Payload := sPayload,
+				Topic := CONCAT(THIS^.sMQTTPublishTopic, '/TEMP'),
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			iPublishedRaw := iCorrectedRaw;
+			bPublishedValid := TRUE;
+		END_IF
 
-		iPublishedRaw := iCorrectedRaw;
-		bPublishedValid := TRUE;
 	END_IF
 END_IF
 
@@ -4654,21 +4677,21 @@ END_IF
    The payloads come from GVL_MQTT rather than being spelled here, because they
    have to match the pl_avail / pl_not_avail that the discovery device published
    in the config, and that is where those come from. *)
-fbFaultEdge(CLK := Fault);
-fbHealEdge(CLK := Fault);
 
-IF bInitMqttDone AND (bStartup OR fbFaultEdge.Q OR fbHealEdge.Q) THEN
+IF bInitMqttDone AND (bStartup OR (Fault &lt;&gt; bPublishedFault)) THEN
 	IF Fault THEN
 		sPayload := GVL_MQTT.MqttAvailabilityOfflinePayload;
 	ELSE
 		sPayload := GVL_MQTT.MqttAvailabilityOnlinePayload;
 	END_IF
-	pMqttPublishQueue^.AddMessage(
-		Payload := sPayload,
-		Topic := CONCAT(THIS^.sMQTTPublishTopic, '/availability'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE);
-	bStartup := FALSE;
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := sPayload,
+			Topic := CONCAT(THIS^.sMQTTPublishTopic, '/availability'),
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE) THEN
+		bPublishedFault := Fault;
+		bStartup := FALSE;
+	END_IF
 END_IF
 </xhtml>
           </ST>
@@ -4882,6 +4905,16 @@ SUPER^.InitBaseMqtt();</xhtml>
               </initialValue>
             </variable>
           </inputVars>
+          <localVars>
+            <variable name="bPublishedState">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The state last taken by the publish queue.</xhtml>
+              </documentation>
+            </variable>
+          </localVars>
           <addData>
             <data name="http://www.3s-software.com/plcopenxml/pouinheritance" handleUnknown="implementation">
               <Inheritance>
@@ -4986,14 +5019,19 @@ ELSIF(TOGGLE) THEN
 	OUT:=NOT(OUT);
 END_IF;
 
-IF ((bPreviousState &lt;&gt; OUT) OR bStartup) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := BOOL_TO_STRING(OUT),
-		Topic := sMQTTPublishTopic,
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);	
-	bStartup:=FALSE;
+(* bPreviousState is the persistent copy that restores OUT after a power cycle,
+   so it follows OUT every cycle. What Home Assistant has been told is tracked
+   separately, and advances only when the queue takes the message. *)
+IF ((bPublishedState &lt;&gt; OUT) OR bStartup) AND bInitMqttDone THEN
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := BOOL_TO_STRING(OUT),
+			Topic := sMQTTPublishTopic,
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE
+		) THEN
+		bPublishedState := OUT;
+		bStartup:=FALSE;
+	END_IF	
 END_IF	
 
 bPreviousState := OUT;</xhtml>
@@ -5758,17 +5796,21 @@ ELSIF(TOGGLE) THEN
 	bPulseTrigger:=TRUE;
 END_IF;
 
+(* What Home Assistant has been told advances only when the queue takes the
+   message. A change that cannot be queued yet - MQTT not wired, or the lane
+   full - is offered again on the next cycle instead of being recorded as
+   published and never sent. *)
 IF ((bPreviousFeedback &lt;&gt; FEEDBACK) OR bStartup) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := BOOL_TO_STRING(FEEDBACK),
-		Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);	
-	bStartup:=FALSE;
-END_IF	
-
-bPreviousFeedback := FEEDBACK;
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := BOOL_TO_STRING(FEEDBACK),
+			Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE
+		) THEN
+		bPreviousFeedback := FEEDBACK;
+		bStartup:=FALSE;
+	END_IF	
+END_IF
 fbHoldTimer.IN	 := bPulseTrigger;
 OUT := fbHoldTimer.Q;
 
@@ -6427,6 +6469,27 @@ END_IF</xhtml>
               </type>
             </variable>
           </inputVars>
+          <localVars>
+            <variable name="sState">
+              <type>
+                <string length="10" />
+              </type>
+              <initialValue>
+                <simpleValue value="'STOPPED'" />
+              </initialValue>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> What the cover is doing, as published: OPENING, CLOSING, STOPPED, OPEN or CLOSED.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="sPublishedState">
+              <type>
+                <string length="10" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The state last taken by the publish queue.</xhtml>
+              </documentation>
+            </variable>
+          </localVars>
           <addData>
             <data name="http://www.3s-software.com/plcopenxml/pouinheritance" handleUnknown="implementation">
               <Inheritance>
@@ -6497,60 +6560,36 @@ fbMdFTrigger(CLK:=MD);
    sets bInternalDir := FALSE after a completed upward move. 'STOPPED' is an
    honest "position unknown", and a confidently wrong OPEN or CLOSED would
    mislead automations more than no position does. *)
-IF bStartup AND bInitMqttDone THEN
-	bStartup := FALSE;
-	pMqttPublishQueue^.AddMessage(
-		Payload := 'STOPPED',
-		Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
+(* sState is what the cover is doing, latched from the motor edges and the
+   travel timer whether or not MQTT is ready; it starts as 'STOPPED'. It is
+   published whenever it differs from what was last published, and recorded
+   only once the queue has taken it - an edge is gone after one cycle, so a
+   publish keyed to it is lost if it cannot be sent in that cycle. *)
+IF fbMuRTrigger.Q THEN
+	sState := 'OPENING';
+END_IF
+IF fbMdRTrigger.Q THEN
+	sState := 'CLOSING';
+END_IF
+IF (fbMdFTrigger.Q OR fbMuFTrigger.Q) AND fbCoverStateTimer.Q THEN
+	sState := 'STOPPED';
+END_IF
+IF NOT(fbCoverStateTimer.Q) AND bInternalUp THEN
+	sState := 'OPEN';
+END_IF
+IF NOT(fbCoverStateTimer.Q) AND bInternalDown THEN
+	sState := 'CLOSED';
 END_IF
 
-IF fbMuRTrigger.Q AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := 'OPENING',
-		Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-END_IF
-
-IF fbMdRTrigger.Q AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := 'CLOSING',
-		Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-END_IF	
-
-IF (fbMdFTrigger.Q OR fbMuFTrigger.Q) AND fbCoverStateTimer.Q AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := 'STOPPED',
-		Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-END_IF	
-
-
-IF (NOT(fbCoverStateTimer.Q) AND bInternalUp) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := 'OPEN',
-		Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-END_IF
-
-IF (NOT(fbCoverStateTimer.Q) AND bInternalDown) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := 'CLOSED',
-		Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
+IF (bStartup OR (sState &lt;&gt; sPublishedState)) AND bInitMqttDone THEN
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := sState,
+			Topic := CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix),
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE) THEN
+		sPublishedState := sState;
+		bStartup := FALSE;
+	END_IF
 END_IF
 
 
@@ -7214,14 +7253,6 @@ THIS^.T_UD := T_UD;
                 <BOOL />
               </type>
             </variable>
-            <variable name="bStartup">
-              <type>
-                <BOOL />
-              </type>
-              <initialValue>
-                <simpleValue value="TRUE" />
-              </initialValue>
-            </variable>
             <variable name="Payload">
               <type>
                 <string length="20" />
@@ -7278,6 +7309,16 @@ THIS^.T_UD := T_UD;
               <documentation>
                 <xhtml xmlns="http://www.w3.org/1999/xhtml"> A cycle longer than this is a debugger breakpoint, a download, or a task
  overrun - not travel. Integrating it would teleport the cover.</xhtml>
+              </documentation>
+            </variable>
+          </localVars>
+          <localVars>
+            <variable name="bStateSent">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> FALSE until the state has been published once since start.</xhtml>
               </documentation>
             </variable>
           </localVars>
@@ -7560,13 +7601,19 @@ ELSE
 	sState := 'STOPPED';
 END_IF
 
-IF bInitMqttDone AND (bStartup OR (sState &lt;&gt; sPublishedState)) THEN
-	sPublishedState := sState;
-	pMqttPublishQueue^.AddMessage(
-		Payload := sState,
-		Topic := THIS^.sMQTTPublishTopic,
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE);
+(* What Home Assistant has been told advances only when the queue takes the
+   message. A change that cannot be queued yet - MQTT not wired, or the lane
+   full - is offered again on the next cycle instead of being recorded as
+   published and never sent. *)
+IF bInitMqttDone AND (NOT bStateSent OR (sState &lt;&gt; sPublishedState)) THEN
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := sState,
+			Topic := THIS^.sMQTTPublishTopic,
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE) THEN
+		sPublishedState := sState;
+		bStateSent := TRUE;
+	END_IF
 END_IF
 
 (* --- position ----------------------------------------------------------------
@@ -7579,22 +7626,20 @@ IF bInitMqttDone THEN
 		iDiff := -iDiff;
 	END_IF
 
-	IF bStartup
-		OR NOT bPositionPublished
+	IF NOT bPositionPublished
 		OR (NOT Moving AND (byReported &lt;&gt; byPublishedPosition))
 		OR (iDiff &gt;= BYTE_TO_INT(PublishStep))
 	THEN
-		byPublishedPosition := byReported;
-		bPositionPublished := TRUE;
 		Payload := BYTE_TO_STRING(byReported);
-		pMqttPublishQueue^.AddMessage(
-			Payload := Payload,
-			Topic := PositionTopic,
-			Qos := MQTT.QoS.ExactlyOnce,
-			MqttRetain := TRUE);
+		IF pMqttPublishQueue^.AddMessage(
+				Payload := Payload,
+				Topic := PositionTopic,
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			byPublishedPosition := byReported;
+			bPositionPublished := TRUE;
+		END_IF
 	END_IF
-
-	bStartup := FALSE;
 END_IF
 </xhtml>
           </ST>
@@ -8087,6 +8132,29 @@ pMqttCallbackCollector^.put(instance := THIS^); // register the FB against the c
               </type>
             </variable>
           </inputVars>
+          <localVars>
+            <variable name="bOutSent">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> One per topic: FALSE until OUT, and Q, have been published once since start.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bQSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="byOutSnap">
+              <type>
+                <BYTE />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The level as this cycle publishes it.</xhtml>
+              </documentation>
+            </variable>
+          </localVars>
           <addData>
             <data name="http://www.3s-software.com/plcopenxml/pouinheritance" handleUnknown="implementation">
               <Inheritance>
@@ -8227,24 +8295,38 @@ ELSE
 	Q_OUT:= 0;
 END_IF
 
-IF ((ABS(BYTE_TO_INT(byPreviousOUT) - BYTE_TO_INT(byOutInternal)) &gt;= Delta_Dimm AND byOutInternal &lt;&gt; byPreviousOUT) OR bStartup AND byOutInternal &lt;&gt; byPreviousOUT OR bStartup AND OutputDimmer) AND bInitMqttDone THEN
-	byPreviousOUT:=byOutInternal;
-	pMqttPublishQueue^.AddMessage(		
-		Payload := BYTE_TO_STRING(byOutInternal),
-		Topic := CONCAT(CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix), '/OUT'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
+(* byPreviousOUT and bPreviousQ are both the persistent copies that restore the
+   output after a power cycle and what Home Assistant has last been told, so they
+   advance only when the queue takes the message - the restore therefore follows
+   the last value the queue accepted. OUT and Q each owe one publish after a start
+   (bOutSent, bQSent), so a retry offers only the one missing. bStartup itself
+   still clears after the first cycle, because it is what restores the output,
+   once. *)
+(* PublishReceived sets byOutInternal from the MQTT task, which preempts this
+   one, so the level is decided, published and recorded from one snapshot. *)
+byOutSnap := byOutInternal;
+IF ((ABS(BYTE_TO_INT(byPreviousOUT) - BYTE_TO_INT(byOutSnap)) &gt;= Delta_Dimm AND byOutSnap &lt;&gt; byPreviousOUT) OR NOT bOutSent AND byOutSnap &lt;&gt; byPreviousOUT OR NOT bOutSent AND OutputDimmer) AND bInitMqttDone THEN
+	IF pMqttPublishQueue^.AddMessage(		
+			Payload := BYTE_TO_STRING(byOutSnap),
+			Topic := CONCAT(CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix), '/OUT'),
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE
+		) THEN
+		byPreviousOUT:=byOutSnap;
+		bOutSent := TRUE;
+	END_IF
 END_IF
 
-IF (Q &lt;&gt; bPreviousQ OR bStartup) AND bInitMqttDone THEN
-	bPreviousQ:=Q;
-	pMqttPublishQueue^.AddMessage(
-		Payload := BOOL_TO_STRING(Q),
-		Topic := CONCAT(CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix), '/Q'),
-		Qos := Qos_Dimm,
-		MqttRetain := TRUE
-	);
+IF (Q &lt;&gt; bPreviousQ OR NOT bQSent) AND bInitMqttDone THEN
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := BOOL_TO_STRING(Q),
+			Topic := CONCAT(CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix), '/Q'),
+			Qos := Qos_Dimm,
+			MqttRetain := TRUE
+		) THEN
+		bPreviousQ:=Q;
+		bQSent := TRUE;
+	END_IF
 END_IF
 
 bStartup:=FALSE;</xhtml>
@@ -8587,14 +8669,6 @@ END_IF</xhtml>
                 <xhtml xmlns="http://www.w3.org/1999/xhtml"> Refelection: object's full instance name</xhtml>
               </documentation>
             </variable>
-            <variable name="bStartup">
-              <type>
-                <BOOL />
-              </type>
-              <initialValue>
-                <simpleValue value="TRUE" />
-              </initialValue>
-            </variable>
             <variable name="fbDaliSendDimValue">
               <type>
                 <derived name="WagoAppDALI.FbDaliSendDimValue" />
@@ -8689,6 +8763,42 @@ END_IF</xhtml>
               </initialValue>
             </variable>
           </inputVars>
+          <localVars>
+            <variable name="rPublishedDimValue">
+              <type>
+                <REAL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Brightness and on/off last taken by the publish queue.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bPublishedOn">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="bBrightnessSent">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> One per topic: FALSE until it has been published once since start.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bOnOffSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="rDimSnap">
+              <type>
+                <REAL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The level as this cycle publishes it.</xhtml>
+              </documentation>
+            </variable>
+          </localVars>
           <addData>
             <data name="http://www.3s-software.com/plcopenxml/pouinheritance" handleUnknown="implementation">
               <Inheritance>
@@ -8746,37 +8856,42 @@ IF P_LONG THEN
 	SetDimValue(rDimValue + iDimDirection);
 END_IF
 
-IF bMqttSendBrightnessUpdate OR bStartup AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(		
-		Payload := REAL_TO_STRING(rDimValue),
-		Topic := CONCAT(THIS^.sMQTTPublishTopic, '/BRIGHTNESS'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-	bMqttSendBrightnessUpdate := FALSE;
+(* Brightness and on/off are published when they differ from what was last
+   published, when a command asks for an echo, and once after a start (bBrightnessSent,
+   bOnOffSent) - and recorded only once the queue has taken them, each on its own.
+   The bMqttSend* flags mark that something happened this cycle; they also trigger
+   the DALI send above, so they are cleared every cycle. Every publish sits inside
+   bInitMqttDone, so the dimmer can be operated before MQTT is wired. *)
+IF bInitMqttDone THEN
+	(* SetDimValue runs from PublishReceived in the MQTT task, which preempts this one,
+	   so both topics are decided, published and recorded from one snapshot. *)
+	rDimSnap := rDimValue;
+	IF NOT bBrightnessSent OR bMqttSendBrightnessUpdate OR (rDimSnap &lt;&gt; rPublishedDimValue) THEN
+		IF pMqttPublishQueue^.AddMessage(
+				Payload := REAL_TO_STRING(rDimSnap),
+				Topic := CONCAT(THIS^.sMQTTPublishTopic, '/BRIGHTNESS'),
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			rPublishedDimValue := rDimSnap;
+			bBrightnessSent := TRUE;
+		END_IF
+	END_IF
+
+	IF NOT bOnOffSent OR bMqttSendOnUpdate OR bMqttSendOffUpdate OR ((rDimSnap &gt; 0) &lt;&gt; bPublishedOn) THEN
+		IF pMqttPublishQueue^.AddMessage(
+				Payload := SEL(rDimSnap &gt; 0, 'OFF', 'ON'),
+				Topic := THIS^.sMQTTPublishTopic,
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			bPublishedOn := rDimSnap &gt; 0;
+			bOnOffSent := TRUE;
+		END_IF
+	END_IF
 END_IF
 
-IF bMqttSendOnUpdate OR (bStartup AND rDimValue &gt; 0) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(		
-		Payload := 'ON',
-		Topic := THIS^.sMQTTPublishTopic,
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-	bMqttSendOnUpdate := FALSE;
-END_IF
-
-IF bMqttSendOffUpdate OR (bStartup AND rDimValue = 0) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessage(
-		Payload := 'OFF',
-		Topic := THIS^.sMQTTPublishTopic,
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-	bMqttSendOffUpdate := FALSE;
-END_IF
-
-bStartup:=FALSE;
+bMqttSendBrightnessUpdate := FALSE;
+bMqttSendOnUpdate := FALSE;
+bMqttSendOffUpdate := FALSE;
 STATUS_LED := REAL_TO_BOOL(rDimValue);</xhtml>
           </ST>
         </body>
@@ -9304,6 +9419,29 @@ fbDaliSendFadeRate.bFadeRate := FadeRate;</xhtml>
               </type>
             </variable>
           </inputVars>
+          <localVars>
+            <variable name="bOutSent">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> One per topic: FALSE until OUT, and Q, have been published once since start.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bQSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="byOutSnap">
+              <type>
+                <BYTE />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The level as this cycle publishes it.</xhtml>
+              </documentation>
+            </variable>
+          </localVars>
           <addData>
             <data name="http://www.3s-software.com/plcopenxml/pouinheritance" handleUnknown="implementation">
               <Inheritance>
@@ -9444,24 +9582,38 @@ ELSE
 	Q_OUT:= 0;
 END_IF
 
-IF ((ABS(BYTE_TO_INT(byPreviousOUT) - BYTE_TO_INT(byOutInternal)) &gt;= Delta_Dimm AND byOutInternal &lt;&gt; byPreviousOUT) OR bStartup AND byOutInternal &lt;&gt; byPreviousOUT OR bStartup AND OutputDimmer) AND bInitMqttDone THEN
-	byPreviousOUT:=byOutInternal;
-	pMqttPublishQueue^.AddMessage(		
-		Payload := BYTE_TO_STRING(byOutInternal),
-		Topic := CONCAT(THIS^.sMQTTPublishTopic,'/OUT'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
+(* byPreviousOUT and bPreviousQ are both the persistent copies that restore the
+   output after a power cycle and what Home Assistant has last been told, so they
+   advance only when the queue takes the message - the restore therefore follows
+   the last value the queue accepted. OUT and Q each owe one publish after a start
+   (bOutSent, bQSent), so a retry offers only the one missing. bStartup itself
+   still clears after the first cycle, because it is what restores the output,
+   once. *)
+(* PublishReceived sets byOutInternal from the MQTT task, which preempts this
+   one, so the level is decided, published and recorded from one snapshot. *)
+byOutSnap := byOutInternal;
+IF ((ABS(BYTE_TO_INT(byPreviousOUT) - BYTE_TO_INT(byOutSnap)) &gt;= Delta_Dimm AND byOutSnap &lt;&gt; byPreviousOUT) OR NOT bOutSent AND byOutSnap &lt;&gt; byPreviousOUT OR NOT bOutSent AND OutputDimmer) AND bInitMqttDone THEN
+	IF pMqttPublishQueue^.AddMessage(		
+			Payload := BYTE_TO_STRING(byOutSnap),
+			Topic := CONCAT(THIS^.sMQTTPublishTopic,'/OUT'),
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE
+		) THEN
+		byPreviousOUT:=byOutSnap;
+		bOutSent := TRUE;
+	END_IF
 END_IF
 
-IF (Q &lt;&gt; bPreviousQ OR bStartup) AND bInitMqttDone THEN
-	bPreviousQ:=Q;
-	pMqttPublishQueue^.AddMessage(
-		Payload := BOOL_TO_STRING(Q),
-		Topic := CONCAT(THIS^.sMQTTPublishTopic,'/Q'),
-		Qos := Qos_Dimm,
-		MqttRetain := TRUE
-	);
+IF (Q &lt;&gt; bPreviousQ OR NOT bQSent) AND bInitMqttDone THEN
+	IF pMqttPublishQueue^.AddMessage(
+			Payload := BOOL_TO_STRING(Q),
+			Topic := CONCAT(THIS^.sMQTTPublishTopic,'/Q'),
+			Qos := Qos_Dimm,
+			MqttRetain := TRUE
+		) THEN
+		bPreviousQ:=Q;
+		bQSent := TRUE;
+	END_IF
 END_IF
 
 bStartup:=FALSE;
@@ -10404,17 +10556,19 @@ fbActuator(
 	CYCLES := CYCLES);
 	
 	
+(* bPreviousState records what Home Assistant has been told, so it advances only
+   when the queue takes the message; a state that cannot be queued yet is
+   offered again next cycle instead of being recorded and never sent. *)
 IF ((bPreviousState &lt;&gt; OUT) OR bStartup) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-		Payload := BOOL_TO_STRING(OUT),
-		Topic := sMQTTPublishTopic,
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);	
-	bStartup:=FALSE;
-END_IF	
-
-bPreviousState := OUT;</xhtml>
+	IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+			Payload := BOOL_TO_STRING(OUT),
+			Topic := sMQTTPublishTopic,
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE) THEN
+		bPreviousState := OUT;
+		bStartup := FALSE;
+	END_IF
+END_IF</xhtml>
           </ST>
         </body>
         <addData>
@@ -10707,14 +10861,6 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
                 <xhtml xmlns="http://www.w3.org/1999/xhtml"> Refelection: object's full instance name</xhtml>
               </documentation>
             </variable>
-            <variable name="bStartup">
-              <type>
-                <BOOL />
-              </type>
-              <initialValue>
-                <simpleValue value="TRUE" />
-              </initialValue>
-            </variable>
             <variable name="fbPumpDelay">
               <type>
                 <derived name="TON" />
@@ -10745,25 +10891,32 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
  instead of through whichever circuit happens to be index 1.</xhtml>
               </documentation>
             </variable>
-            <variable name="afbRTrigValve">
+            <variable name="abPublishedValve">
               <type>
                 <array>
                   <dimension lower="1" upper="ciValveCount" />
                   <baseType>
-                    <derived name="R_TRIG" />
+                    <BOOL />
                   </baseType>
                 </array>
               </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> What Home Assistant was last told about each circuit. Advanced only when
+ the queue takes the message.</xhtml>
+              </documentation>
             </variable>
-            <variable name="afbFTrigValve">
+            <variable name="abValveSent">
               <type>
                 <array>
                   <dimension lower="1" upper="ciValveCount" />
                   <baseType>
-                    <derived name="F_TRIG" />
+                    <BOOL />
                   </baseType>
                 </array>
               </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> One per circuit: FALSE until that circuit has been published once since start.</xhtml>
+              </documentation>
             </variable>
             <variable name="iI">
               <type>
@@ -10846,26 +10999,31 @@ fbPumpDelay(IN := bHeatRequest,
 
 PUMP := bHeatRequest AND fbPumpDelay.Q;
 
-// Detect edges on valves for MQTT messaging, and publish only the ones that moved.
-// The topics are retained because Home Assistant reads them on reconnect, which is
-// also why bStartup forces a publish of all eight on the first cycle after init.
-// A valve held open by the interlock publishes TRUE for as long as it is held, which
-// is what Home Assistant should see: the valve really is open.
-FOR iI := 1 TO ciValveCount DO
-	afbRTrigValve[iI](CLK := VALVE[iI]);
-	afbFTrigValve[iI](CLK := VALVE[iI]);
-
-	IF ((afbRTrigValve[iI].Q OR afbFTrigValve[iI].Q) OR bStartup) AND bInitMqttDone THEN
-		pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-			Payload := BOOL_TO_STRING(VALVE[iI]),
-			Topic := CONCAT(sMQTTPublishTopic, CONCAT('/Valves/', casValveNames[iI])),
-			Qos := MQTT.QoS.ExactlyOnce,
-			MqttRetain := TRUE
-		);
-	END_IF
-END_FOR
-
-bStartup := FALSE;
+// Publish each valve whose published state differs from its real one, or that has
+// not been published since start, and record it only once the queue has taken
+// the message. The topics are retained because Home Assistant reads them on
+// reconnect. A valve held open by the interlock publishes TRUE for as long as it
+// is held, which is what Home Assistant should see: the valve really is open.
+//
+// Comparing against the last PUBLISHED state rather than detecting edges is the
+// point. An edge detector clocked every cycle consumes a transition whether or
+// not it could be published, and a valve that opens once and stays open never
+// produces another one - Home Assistant would show it closed while the circuit
+// flows. A difference, unlike an edge, is still there on the next cycle.
+IF bInitMqttDone THEN
+	FOR iI := 1 TO ciValveCount DO
+		IF (abPublishedValve[iI] &lt;&gt; VALVE[iI]) OR NOT abValveSent[iI] THEN
+			IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+					Payload := BOOL_TO_STRING(VALVE[iI]),
+					Topic := CONCAT(sMQTTPublishTopic, CONCAT('/Valves/', casValveNames[iI])),
+					Qos := MQTT.QoS.ExactlyOnce,
+					MqttRetain := TRUE) THEN
+				abPublishedValve[iI] := VALVE[iI];
+				abValveSent[iI] := TRUE;
+			END_IF
+		END_IF
+	END_FOR
+END_IF
 </xhtml>
           </ST>
         </body>
@@ -11223,17 +11381,19 @@ fbActuator(
 
 HEAT_REQUEST := PUMP;	
 	
+(* bPreviousState records what Home Assistant has been told, so it advances only
+   when the queue takes the message; a state that cannot be queued yet is
+   offered again next cycle instead of being recorded and never sent. *)
 IF ((bPreviousState &lt;&gt; PUMP) OR bStartup) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-		Payload := BOOL_TO_STRING(PUMP),
-		Topic := sMQTTPublishTopic,
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);	
-	bStartup:=FALSE;
-END_IF	
-
-bPreviousState := PUMP;</xhtml>
+	IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+			Payload := BOOL_TO_STRING(PUMP),
+			Topic := sMQTTPublishTopic,
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE) THEN
+		bPreviousState := PUMP;
+		bStartup := FALSE;
+	END_IF
+END_IF</xhtml>
           </ST>
         </body>
         <addData>
@@ -11421,14 +11581,6 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
                 <xhtml xmlns="http://www.w3.org/1999/xhtml"> Refelection: object's full instance name</xhtml>
               </documentation>
             </variable>
-            <variable name="bStartup">
-              <type>
-                <BOOL />
-              </type>
-              <initialValue>
-                <simpleValue value="TRUE" />
-              </initialValue>
-            </variable>
             <variable name="MinAllowedTemp">
               <type>
                 <REAL />
@@ -11480,6 +11632,78 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
             <variable name="bPreviousFault">
               <type>
                 <BOOL />
+              </type>
+            </variable>
+            <variable name="ePublishedMode">
+              <type>
+                <derived name="E_HVAC_MODE" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> MODE and DESIRED_TEMP as last taken by the publish queue.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="rPublishedDesiredTemp">
+              <type>
+                <REAL />
+              </type>
+            </variable>
+            <variable name="bMaxTempSent">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> One per topic: FALSE until that topic has been published once since start -
+ and, for MODE and DESIRED_TEMP, again whenever Home Assistant has set one and
+ is owed the echo. Each clears only when the queue takes its own message.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bMinTempSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="bModeSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="bDesiredTempSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="bOutSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="bTempSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="bHumSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="bFaultSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="eModeSnap">
+              <type>
+                <derived name="E_HVAC_MODE" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> MODE and DESIRED_TEMP as this cycle publishes them. PublishReceived runs in
+ the MQTT task and can change either while the publish is in progress.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="rDesiredTempSnap">
+              <type>
+                <REAL />
               </type>
             </variable>
             <variable name="rDefaultDesiredTemp">
@@ -11690,74 +11914,99 @@ ELSIF ENABLED AND eHvacMode = E_HVAC_MODE.heat AND MEASURED_TEMP &gt; (rDesiredT
 	OUT := FALSE;
 END_IF
 
-IF bStartup AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-		Payload := REAL_TO_STRING(MaxAllowedTemp),
-		Topic := CONCAT(sMQTTPublishTopic, '/MAX_TEMP'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);	
-	pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-		Payload := REAL_TO_STRING(MinAllowedTemp),
-		Topic := CONCAT(sMQTTPublishTopic, '/MIN_TEMP'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-	pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-		Payload := TO_STRING(eHvacMode),
-		Topic := CONCAT(sMQTTPublishTopic, '/MODE'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);	
-	pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-		Payload := REAL_TO_STRING(rDesiredTemp),
-		Topic := CONCAT(sMQTTPublishTopic, '/DESIRED_TEMP'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);	
-END_IF
-
-IF ((bPreviousState &lt;&gt; OUT) OR bStartup) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-		Payload := BOOL_TO_STRING(OUT),
-		Topic := sMQTTPublishTopic,
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);	
-END_IF	
-IF ((rPreviousTemp &lt;&gt; MEASURED_TEMP) OR bStartup) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-		Payload := REAL_TO_STRING(MEASURED_TEMP),
-		Topic := CONCAT(sMQTTPublishTopic, '/TEMP'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-END_IF
-
-IF ((rPreviousHum &lt;&gt; MEASURED_HUM) OR bStartup) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-		Payload := REAL_TO_STRING(MEASURED_HUM),
-		Topic := CONCAT(sMQTTPublishTopic, '/HUM'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);	
-END_IF	
-
-
-IF ((bPreviousFault &lt;&gt; bSensorFault) OR bStartup) AND bInitMqttDone THEN
-	pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-		Payload := BOOL_TO_STRING(bSensorFault),
-		Topic := CONCAT(sMQTTPublishTopic, '/FAULT'),
-		Qos := MQTT.QoS.ExactlyOnce,
-		MqttRetain := TRUE
-	);
-END_IF
-bPreviousFault := bSensorFault;
-
-bStartup:=FALSE;
-rPreviousTemp := MEASURED_TEMP;
-rPreviousHum := MEASURED_HUM;
-bPreviousState := OUT;</xhtml>
+(* Every topic below is published when its value differs from what the queue
+   last took, or when it still owes a publish - once after a start, and for MODE
+   and DESIRED_TEMP whenever Home Assistant has set one, which PublishReceived
+   only records. Each advances only when the queue takes its own message, so a
+   change that cannot be queued yet (MQTT not wired, or the lane full) is offered
+   again on the next cycle, and a congested lane is offered only what is still
+   missing. Everything here is published from this block's own task and lane. *)
+IF bInitMqttDone THEN
+	IF NOT bMaxTempSent THEN
+		IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+				Payload := REAL_TO_STRING(MaxAllowedTemp),
+				Topic := CONCAT(sMQTTPublishTopic, '/MAX_TEMP'),
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			bMaxTempSent := TRUE;
+		END_IF
+	END_IF
+	IF NOT bMinTempSent THEN
+		IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+				Payload := REAL_TO_STRING(MinAllowedTemp),
+				Topic := CONCAT(sMQTTPublishTopic, '/MIN_TEMP'),
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			bMinTempSent := TRUE;
+		END_IF
+	END_IF
+	IF (ePublishedMode &lt;&gt; eHvacMode) OR NOT bModeSent THEN
+		eModeSnap := eHvacMode;
+		bModeSent := TRUE;
+		IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+				Payload := TO_STRING(eModeSnap),
+				Topic := CONCAT(sMQTTPublishTopic, '/MODE'),
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			ePublishedMode := eModeSnap;
+		ELSE
+			bModeSent := FALSE;
+		END_IF
+	END_IF
+	IF (rPublishedDesiredTemp &lt;&gt; rDesiredTemp) OR NOT bDesiredTempSent THEN
+		rDesiredTempSnap := rDesiredTemp;
+		bDesiredTempSent := TRUE;
+		IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+				Payload := REAL_TO_STRING(rDesiredTempSnap),
+				Topic := CONCAT(sMQTTPublishTopic, '/DESIRED_TEMP'),
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			rPublishedDesiredTemp := rDesiredTempSnap;
+		ELSE
+			bDesiredTempSent := FALSE;
+		END_IF
+	END_IF
+	IF (bPreviousState &lt;&gt; OUT) OR NOT bOutSent THEN
+		IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+				Payload := BOOL_TO_STRING(OUT),
+				Topic := sMQTTPublishTopic,
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			bPreviousState := OUT;
+			bOutSent := TRUE;
+		END_IF
+	END_IF
+	IF (rPreviousTemp &lt;&gt; MEASURED_TEMP) OR NOT bTempSent THEN
+		IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+				Payload := REAL_TO_STRING(MEASURED_TEMP),
+				Topic := CONCAT(sMQTTPublishTopic, '/TEMP'),
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			rPreviousTemp := MEASURED_TEMP;
+			bTempSent := TRUE;
+		END_IF
+	END_IF
+	IF (rPreviousHum &lt;&gt; MEASURED_HUM) OR NOT bHumSent THEN
+		IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+				Payload := REAL_TO_STRING(MEASURED_HUM),
+				Topic := CONCAT(sMQTTPublishTopic, '/HUM'),
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			rPreviousHum := MEASURED_HUM;
+			bHumSent := TRUE;
+		END_IF
+	END_IF
+	IF (bPreviousFault &lt;&gt; bSensorFault) OR NOT bFaultSent THEN
+		IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+				Payload := BOOL_TO_STRING(bSensorFault),
+				Topic := CONCAT(sMQTTPublishTopic, '/FAULT'),
+				Qos := MQTT.QoS.ExactlyOnce,
+				MqttRetain := TRUE) THEN
+			bPreviousFault := bSensorFault;
+			bFaultSent := TRUE;
+		END_IF
+	END_IF
+END_IF</xhtml>
           </ST>
         </body>
         <addData>
@@ -11907,7 +12156,10 @@ END_IF		</xhtml>
               </interface>
               <body>
                 <ST>
-                  <xhtml xmlns="http://www.w3.org/1999/xhtml">//first check if Mqtt is initialized, otherwise do nothing
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml">(* This runs in the MQTT task. It sets the value and records that Home Assistant is
+   owed the echo; the body publishes it, from the thermostat's own task and lane,
+   and only marks it sent once the queue has taken it. *)
+//first check if Mqtt is initialized, otherwise do nothing
 IF NOT(bInitMqttDone) THEN
 	//mark the interface call from the collector as done
 	PublishReceived := TRUE;
@@ -11920,29 +12172,14 @@ ELSIF CONCAT(sMQTTSubscribeTopic,'/DESIRED_TEMP') =  Data.TopicOut^ THEN
 		 // temperature requested higher then max allowed temp; set to max allowed temp
 		 IF STRING_TO_REAL(Data.PayloadString^) &gt; THIS^.MaxAllowedTemp THEN
 			 THIS^.rDesiredTemp := THIS^.MaxAllowedTemp;		 
-			 THIS^.pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-				Payload := REAL_TO_STRING(THIS^.MaxAllowedTemp),
-				Topic := CONCAT(sMQTTPublishTopic, '/DESIRED_TEMP'),
-				Qos := MQTT.QoS.ExactlyOnce,
-				MqttRetain := TRUE
-			);
+			THIS^.bDesiredTempSent := FALSE;
 		 // temperature requested lower then min allowed temp: set to min allowed temp
 		 ELSIF STRING_TO_REAL(Data.PayloadString^) &lt; THIS^.MinAllowedTemp THEN
 			 THIS^.rDesiredTemp := THIS^.MinAllowedTemp;			 
-			 THIS^.pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-				Payload := REAL_TO_STRING(THIS^.MinAllowedTemp),
-				Topic := CONCAT(sMQTTPublishTopic, '/DESIRED_TEMP'),
-				Qos := MQTT.QoS.ExactlyOnce,
-				MqttRetain := TRUE
-			);
+			THIS^.bDesiredTempSent := FALSE;
 		 ELSE
 			 THIS^.rDesiredTemp := STRING_TO_REAL(Data.PayloadString^);			 
-			 THIS^.pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-				Payload := Data.PayloadString^,
-				Topic := CONCAT(sMQTTPublishTopic, '/DESIRED_TEMP'),
-				Qos := MQTT.QoS.ExactlyOnce,
-				MqttRetain := TRUE
-			);
+			THIS^.bDesiredTempSent := FALSE;
 		 END_IF
 	END_IF
 	
@@ -11952,28 +12189,13 @@ ELSIF CONCAT(sMQTTSubscribeTopic,'/MODE') =  Data.TopicOut^ THEN
 	//check if the mode is known and if so set it
 	IF CommonTypesAndFunctions.StrEquals(str1:= Data.PayloadString, str2:= ADR('auto')) THEN
 		THIS^.eHvacMode := E_HVAC_MODE.auto;		
-	 	THIS^.pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-			Payload := Data.PayloadString^,
-			Topic := CONCAT(sMQTTPublishTopic, '/MODE'),
-			Qos := MQTT.QoS.ExactlyOnce,
-			MqttRetain := TRUE
-		);
+		THIS^.bModeSent := FALSE;
 	ELSIF CommonTypesAndFunctions.StrEquals(str1:= Data.PayloadString, str2:= ADR('off')) THEN
 		THIS^.eHvacMode := E_HVAC_MODE.off;		
-	 	THIS^.pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-			Payload := Data.PayloadString^,
-			Topic := CONCAT(sMQTTPublishTopic, '/MODE'),
-			Qos := MQTT.QoS.ExactlyOnce,
-			MqttRetain := TRUE
-		);
+		THIS^.bModeSent := FALSE;
 	ELSIF CommonTypesAndFunctions.StrEquals(str1:= Data.PayloadString, str2:= ADR('heat')) THEN
 		THIS^.eHvacMode := E_HVAC_MODE.heat;		
-	 	THIS^.pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
-			Payload := Data.PayloadString^,
-			Topic := CONCAT(sMQTTPublishTopic, '/MODE'),
-			Qos := MQTT.QoS.ExactlyOnce,
-			MqttRetain := TRUE
-		);
+		THIS^.bModeSent := FALSE;
 	END_IF;
 END_IF </xhtml>
                 </ST>
@@ -18750,21 +18972,27 @@ IF iQualitySeen &gt; 0 THEN
 	bIsQualityUpdated := TRUE;
 END_IF
 
-(* Published only when the verdict changes, and once at startup so a retained
-   value exists before anything has gone wrong. Republishing 'online' every two
+(* Recorded only once the queue has taken it, so a verdict that could not be
+   published is offered again on the next transaction.
+
+   Published only when the verdict changes, and once at startup so Home Assistant
+   has a verdict before anything has gone wrong. Not retained: PubMqttMessage
+   publishes with the retain flag FALSE. Republishing 'online' every two
    seconds for the life of the PLC tells nobody anything and is most of the
    traffic this block would otherwise generate. *)
 IF iAvailFailures &gt;= AvailabilityFailLimit THEN
 	IF bAvailOnline OR NOT bAvailKnown THEN
-		bAvailOnline := FALSE;
-		bAvailKnown := TRUE;
-		PubMqttMessage(Suffix := '/availability', Data := 'offline');
+		IF PubMqttMessage(Suffix := '/availability', Data := 'offline') THEN
+			bAvailOnline := FALSE;
+			bAvailKnown := TRUE;
+		END_IF
 	END_IF
 ELSIF iAvailFailures = 0 THEN
 	IF NOT bAvailOnline OR NOT bAvailKnown THEN
-		bAvailOnline := TRUE;
-		bAvailKnown := TRUE;
-		PubMqttMessage(Suffix := '/availability', Data := 'online');
+		IF PubMqttMessage(Suffix := '/availability', Data := 'online') THEN
+			bAvailOnline := TRUE;
+			bAvailKnown := TRUE;
+		END_IF
 	END_IF
 END_IF
 </xhtml>
@@ -19028,6 +19256,9 @@ END_IF
           <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
             <Method name="PubMqttMessage" ObjectId="786ee904-3bde-4127-b890-0e236b160a59">
               <interface>
+                <returnType>
+                  <BOOL />
+                </returnType>
                 <inputVars>
                   <variable name="Suffix">
                     <type>
@@ -19044,7 +19275,7 @@ END_IF
               <body>
                 <ST>
                   <xhtml xmlns="http://www.w3.org/1999/xhtml">IF bInitMqttDone THEN
-		pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
+		PubMqttMessage := pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
 			Payload := Data,
 			Topic := CONCAT(THIS^.sMQTTPublishTopic, Suffix),
 			Qos := MQTT.QoS.ExactlyOnce,
@@ -20067,6 +20298,9 @@ END_FOR</xhtml>
           <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
             <Method name="PubMqttMessage" ObjectId="b55a7636-ab07-4006-ba05-4980317331e4">
               <interface>
+                <returnType>
+                  <BOOL />
+                </returnType>
                 <inputVars>
                   <variable name="Suffix">
                     <type>
@@ -20083,7 +20317,7 @@ END_FOR</xhtml>
               <body>
                 <ST>
                   <xhtml xmlns="http://www.w3.org/1999/xhtml">IF bInitMqttDone THEN
-		pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
+		PubMqttMessage := pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
 			Payload := Data,
 			Topic := CONCAT(THIS^.sMQTTPublishTopic, Suffix),
 			Qos := MQTT.QoS.ExactlyOnce,
@@ -20512,6 +20746,11 @@ END_FOR
                       <INT />
                     </type>
                   </variable>
+                  <variable name="bMasterQueued">
+                    <type>
+                      <BOOL />
+                    </type>
+                  </variable>
                 </localVars>
               </interface>
               <body>
@@ -20540,21 +20779,40 @@ IF iStepKind = 1 THEN
 			IF pData^[iMasterChk] &lt;&gt; awLastMaster[iMasterChk] THEN
 				bMasterChanged := TRUE;
 			END_IF
-			awLastMaster[iMasterChk] := pData^[iMasterChk];
 		END_FOR
 
 		IF bMasterChanged THEN
-			bMasterPublished := TRUE;
-			bRefreshDue := FALSE;
-			PubMqttMessage(Suffix := '/1/TYPE', Data := F_DUCO_TYPE_TEXT(F_DUCO_NODE_TYPE(pData^[0])));
-			PubMqttMessage(Suffix := '/1/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1]));
-			PubMqttMessage(Suffix := '/1/POS', Data := WORD_TO_STRING(pData^[2]));
+			bMasterQueued := TRUE;
+			IF NOT PubMqttMessage(Suffix := '/1/TYPE', Data := F_DUCO_TYPE_TEXT(F_DUCO_NODE_TYPE(pData^[0]))) THEN
+				bMasterQueued := FALSE;
+			END_IF
+			IF NOT PubMqttMessage(Suffix := '/1/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1])) THEN
+				bMasterQueued := FALSE;
+			END_IF
+			IF NOT PubMqttMessage(Suffix := '/1/POS', Data := WORD_TO_STRING(pData^[2])) THEN
+				bMasterQueued := FALSE;
+			END_IF
 			(* Focus-specific: on this box read parameters 3, 4 and 5 are the current,
 			   average and maximum power in watts. Another DucoBox answers the same
 			   addresses with a different set, which is why this block is named. *)
-			PubMqttMessage(Suffix := '/1/PWR', Data := WORD_TO_STRING(pData^[3]));
-			PubMqttMessage(Suffix := '/1/PWR_AVG', Data := WORD_TO_STRING(pData^[4]));
-			PubMqttMessage(Suffix := '/1/PWR_MAX', Data := WORD_TO_STRING(pData^[5]));
+			IF NOT PubMqttMessage(Suffix := '/1/PWR', Data := WORD_TO_STRING(pData^[3])) THEN
+				bMasterQueued := FALSE;
+			END_IF
+			IF NOT PubMqttMessage(Suffix := '/1/PWR_AVG', Data := WORD_TO_STRING(pData^[4])) THEN
+				bMasterQueued := FALSE;
+			END_IF
+			IF NOT PubMqttMessage(Suffix := '/1/PWR_MAX', Data := WORD_TO_STRING(pData^[5])) THEN
+				bMasterQueued := FALSE;
+			END_IF
+			(* Recorded only once all six are queued; otherwise the next read offers
+			   them again, because awLastMaster still holds what was last published. *)
+			IF bMasterQueued THEN
+				bMasterPublished := TRUE;
+				bRefreshDue := FALSE;
+				FOR iMasterChk := 0 TO 5 DO
+					awLastMaster[iMasterChk] := pData^[iMasterChk];
+				END_FOR
+			END_IF
 		END_IF
 	END_IF
 
@@ -22351,6 +22609,24 @@ END_IF
                 <INT />
               </type>
             </variable>
+            <variable name="bTypePending">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> A type change or a zone read whose publish has not been queued yet.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bZonePending">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="wZone">
+              <type>
+                <WORD />
+              </type>
+            </variable>
           </localVars>
         </interface>
         <body>
@@ -22511,6 +22787,9 @@ THIS^.bInitMqttDone := TRUE;</xhtml>
           <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
             <Method name="PubMqttMessage" ObjectId="994381d9-cc7c-40fe-8aa5-8ede855a3c1f">
               <interface>
+                <returnType>
+                  <BOOL />
+                </returnType>
                 <inputVars>
                   <variable name="Suffix">
                     <type>
@@ -22527,7 +22806,7 @@ THIS^.bInitMqttDone := TRUE;</xhtml>
               <body>
                 <ST>
                   <xhtml xmlns="http://www.w3.org/1999/xhtml">IF bInitMqttDone THEN
-		pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
+		PubMqttMessage := pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
 			Payload := Data,
 			Topic := CONCAT(CONCAT(CONCAT(CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix), '/'), UINT_TO_STRING(NodeNumber)), Suffix ),
 			Qos := MQTT.QoS.ExactlyOnce,
@@ -22568,6 +22847,12 @@ END_IF</xhtml>
                 <ST>
                   <xhtml xmlns="http://www.w3.org/1999/xhtml">THIS^.fbTimerData.IN := TRUE;
 
+(* The zone is read until it is known, and published until the queue has taken
+   it - offered again on each read rather than lost with the one that found it. *)
+IF THIS^.bZonePending THEN
+	THIS^.bZonePending := NOT PubMqttMessage(Suffix := '/ZONE', Data := WORD_TO_STRING(THIS^.wZone));
+END_IF
+
 IF Failed OR Count &lt; 6 THEN
 	RETURN;
 END_IF
@@ -22593,7 +22878,13 @@ IF F_DUCO_NODE_TYPE(pData^[0]) &lt;&gt; THIS^.eType THEN
 	THIS^.iSettingsCursor	:= 0;
 	THIS^.bSettingsDue		:= THIS^.wSettingsMask &lt;&gt; 0;
 
-	PubMqttMessage(Suffix := '/TYPE', Data := F_DUCO_TYPE_TEXT(THIS^.eType));
+	THIS^.bTypePending := TRUE;
+END_IF
+
+(* The type goes out once per change, and is offered again on every read until
+   the queue has taken it. *)
+IF THIS^.bTypePending THEN
+	THIS^.bTypePending := NOT PubMqttMessage(Suffix := '/TYPE', Data := F_DUCO_TYPE_TEXT(THIS^.eType));
 END_IF
 
 (* Publish only what changed. Topics are not retained, so a value that never
@@ -22604,13 +22895,19 @@ FOR iChk := 0 TO 5 DO
 	IF pData^[iChk] &lt;&gt; awLastRaw[iChk] THEN
 		bChanged := TRUE;
 	END_IF
-	awLastRaw[iChk] := pData^[iChk];
 END_FOR
 
+(* Recorded only once everything PublishDecoded offered was queued; otherwise
+   the next read offers it again, because awLastRaw still holds what was last
+   published. *)
 IF bChanged THEN
-	bPublishedOnce := TRUE;
-	bRefreshDue := FALSE;
-	THIS^.PublishDecoded(pData := pData, Count := Count);
+	IF THIS^.PublishDecoded(pData := pData, Count := Count) THEN
+		bPublishedOnce := TRUE;
+		bRefreshDue := FALSE;
+		FOR iChk := 0 TO 5 DO
+			awLastRaw[iChk] := pData^[iChk];
+		END_FOR
+	END_IF
 END_IF
 </xhtml>
                 </ST>
@@ -22724,7 +23021,8 @@ END_IF
                 <ST>
                   <xhtml xmlns="http://www.w3.org/1999/xhtml">IF NOT Failed AND Count &gt;= 1 THEN
 	THIS^.bLocationKnown := TRUE;
-	PubMqttMessage(Suffix := '/ZONE', Data := WORD_TO_STRING(pData^[0]));
+	THIS^.wZone := pData^[0];
+	THIS^.bZonePending := TRUE;
 END_IF
 
 (* A failure needs no action: bLocationKnown stays FALSE, the body re-arms the
@@ -22738,6 +23036,9 @@ END_IF
           <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
             <Method name="PublishDecoded" ObjectId="a648221a-229a-4215-82e7-5b4ba2659d4f">
               <interface>
+                <returnType>
+                  <BOOL />
+                </returnType>
                 <inputVars>
                   <variable name="pData">
                     <type>
@@ -22760,7 +23061,10 @@ END_IF
               </interface>
               <body>
                 <ST>
-                  <xhtml xmlns="http://www.w3.org/1999/xhtml">(* One branch per component class, because the same register carries different
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml">(* TRUE only when every publish below was taken by the queue. *)
+PublishDecoded := TRUE;
+
+(* One branch per component class, because the same register carries different
    quantities on different components. Anything not named here publishes nothing:
    an unrecognised component gets its raw registers below and no labels. *)
 CASE eType OF
@@ -22769,62 +23073,120 @@ E_RS485_DUCO_NODE_TYPE.ValveSensorless,
 E_RS485_DUCO_NODE_TYPE.ValveCO2,
 E_RS485_DUCO_NODE_TYPE.ValveHumidity,
 E_RS485_DUCO_NODE_TYPE.ValveHumidityCO2:
-	PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1]));
-	PubMqttMessage(Suffix := '/POS', Data := WORD_TO_STRING(pData^[2]));
-	PubMqttMessage(Suffix := '/TEMP', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10));
+	IF NOT PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/POS', Data := WORD_TO_STRING(pData^[2])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/TEMP', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10)) THEN
+		PublishDecoded := FALSE;
+	END_IF
 	IF eType = E_RS485_DUCO_NODE_TYPE.ValveCO2 OR eType = E_RS485_DUCO_NODE_TYPE.ValveHumidityCO2 THEN
-		PubMqttMessage(Suffix := '/CO2', Data := WORD_TO_STRING(pData^[4]));
+		IF NOT PubMqttMessage(Suffix := '/CO2', Data := WORD_TO_STRING(pData^[4])) THEN
+			PublishDecoded := FALSE;
+		END_IF
 	END_IF
 	IF eType = E_RS485_DUCO_NODE_TYPE.ValveHumidity OR eType = E_RS485_DUCO_NODE_TYPE.ValveHumidityCO2 THEN
-		PubMqttMessage(Suffix := '/RH', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[5]), 100));
+		IF NOT PubMqttMessage(Suffix := '/RH', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[5]), 100)) THEN
+			PublishDecoded := FALSE;
+		END_IF
 	END_IF
 
 E_RS485_DUCO_NODE_TYPE.UserControl:
-	PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1]));
-	PubMqttMessage(Suffix := '/POS', Data := WORD_TO_STRING(pData^[2]));
+	IF NOT PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/POS', Data := WORD_TO_STRING(pData^[2])) THEN
+		PublishDecoded := FALSE;
+	END_IF
 	(* A battery unit has no temperature sensor and answers 0. Published anyway:
 	   there is no flag distinguishing the two, so suppressing it would need a
 	   guess about which kind of wall control this is. *)
-	PubMqttMessage(Suffix := '/TEMP', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10));
+	IF NOT PubMqttMessage(Suffix := '/TEMP', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10)) THEN
+		PublishDecoded := FALSE;
+	END_IF
 
 E_RS485_DUCO_NODE_TYPE.SensorCO2:
-	PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1]));
-	PubMqttMessage(Suffix := '/TEMP', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10));
-	PubMqttMessage(Suffix := '/CO2', Data := WORD_TO_STRING(pData^[4]));
+	IF NOT PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/TEMP', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10)) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/CO2', Data := WORD_TO_STRING(pData^[4])) THEN
+		PublishDecoded := FALSE;
+	END_IF
 
 E_RS485_DUCO_NODE_TYPE.SensorHumidity:
-	PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1]));
-	PubMqttMessage(Suffix := '/TEMP', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10));
-	PubMqttMessage(Suffix := '/RH', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[5]), 100));
+	IF NOT PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/TEMP', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10)) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/RH', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[5]), 100)) THEN
+		PublishDecoded := FALSE;
+	END_IF
 
 E_RS485_DUCO_NODE_TYPE.WindowVentilator:
-	PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1]));
+	IF NOT PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1])) THEN
+		PublishDecoded := FALSE;
+	END_IF
 	(* 0 shut, 100 open - an opening, not an extraction level, which is why it is
 	   not published as POS alongside the valves. *)
-	PubMqttMessage(Suffix := '/OPEN', Data := WORD_TO_STRING(pData^[2]));
-	PubMqttMessage(Suffix := '/TEMP_OUT', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10));
+	IF NOT PubMqttMessage(Suffix := '/OPEN', Data := WORD_TO_STRING(pData^[2])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/TEMP_OUT', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10)) THEN
+		PublishDecoded := FALSE;
+	END_IF
 
 E_RS485_DUCO_NODE_TYPE.SwitchSensor:
-	PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1]));
-	PubMqttMessage(Suffix := '/POS', Data := WORD_TO_STRING(pData^[2]));
+	IF NOT PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/POS', Data := WORD_TO_STRING(pData^[2])) THEN
+		PublishDecoded := FALSE;
+	END_IF
 
 E_RS485_DUCO_NODE_TYPE.ActuatorBoard:
-	PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1]));
-	PubMqttMessage(Suffix := '/POS', Data := WORD_TO_STRING(pData^[2]));
-	PubMqttMessage(Suffix := '/TEMP_OUT', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10));
+	IF NOT PubMqttMessage(Suffix := '/STATUS', Data := F_DUCO_STATUS_TEXT(pData^[1])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/POS', Data := WORD_TO_STRING(pData^[2])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/TEMP_OUT', Data := F_DUCO_SCALED_TEXT(WORD_TO_INT(pData^[3]), 10)) THEN
+		PublishDecoded := FALSE;
+	END_IF
 	(* Parameter 4 is the PWM duty cycle on this component, and CO2 on nearly every
 	   other one. Publishing it as CO2 is the mistake the type branch prevents. *)
-	PubMqttMessage(Suffix := '/PWM', Data := WORD_TO_STRING(pData^[4]));
+	IF NOT PubMqttMessage(Suffix := '/PWM', Data := WORD_TO_STRING(pData^[4])) THEN
+		PublishDecoded := FALSE;
+	END_IF
 
 ELSE
 	(* Unknown type: the registers, unlabelled. Enough to identify a new component
 	   from the broker without pretending to know what its numbers mean. *)
-	PubMqttMessage(Suffix := '/read/0', Data := WORD_TO_STRING(pData^[0]));
-	PubMqttMessage(Suffix := '/read/1', Data := WORD_TO_STRING(pData^[1]));
-	PubMqttMessage(Suffix := '/read/2', Data := WORD_TO_STRING(pData^[2]));
-	PubMqttMessage(Suffix := '/read/3', Data := WORD_TO_STRING(pData^[3]));
-	PubMqttMessage(Suffix := '/read/4', Data := WORD_TO_STRING(pData^[4]));
-	PubMqttMessage(Suffix := '/read/5', Data := WORD_TO_STRING(pData^[5]));
+	IF NOT PubMqttMessage(Suffix := '/read/0', Data := WORD_TO_STRING(pData^[0])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/read/1', Data := WORD_TO_STRING(pData^[1])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/read/2', Data := WORD_TO_STRING(pData^[2])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/read/3', Data := WORD_TO_STRING(pData^[3])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/read/4', Data := WORD_TO_STRING(pData^[4])) THEN
+		PublishDecoded := FALSE;
+	END_IF
+	IF NOT PubMqttMessage(Suffix := '/read/5', Data := WORD_TO_STRING(pData^[5])) THEN
+		PublishDecoded := FALSE;
+	END_IF
 END_CASE
 </xhtml>
                 </ST>
@@ -23399,6 +23761,9 @@ SUPER^.InitBaseMqtt();</xhtml>
           <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
             <Method name="PubMqttMessage" ObjectId="40014dea-bf7b-40cc-ade9-b54d88d15508">
               <interface>
+                <returnType>
+                  <BOOL />
+                </returnType>
                 <inputVars>
                   <variable name="Suffix">
                     <type>
@@ -23415,7 +23780,7 @@ SUPER^.InitBaseMqtt();</xhtml>
               <body>
                 <ST>
                   <xhtml xmlns="http://www.w3.org/1999/xhtml">IF bInitMqttDone THEN
-		pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
+		PubMqttMessage := pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
 			Payload := Data,
 			Topic := CONCAT(THIS^.sMQTTPublishTopic, Suffix),
 			Qos := MQTT.QoS.ExactlyOnce,
@@ -24155,6 +24520,9 @@ SUPER^.InitBaseMqtt();</xhtml>
           <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
             <Method name="PubMqttMessage" ObjectId="19e0794e-0e49-4730-8df0-7271857917db">
               <interface>
+                <returnType>
+                  <BOOL />
+                </returnType>
                 <inputVars>
                   <variable name="Suffix">
                     <type>
@@ -24171,7 +24539,7 @@ SUPER^.InitBaseMqtt();</xhtml>
               <body>
                 <ST>
                   <xhtml xmlns="http://www.w3.org/1999/xhtml">IF bInitMqttDone THEN
-		pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
+		PubMqttMessage := pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
 			Payload := Data,
 			Topic := CONCAT(THIS^.sMQTTPublishTopic, Suffix),
 			Qos := MQTT.QoS.ExactlyOnce,
@@ -25708,6 +26076,9 @@ END_IF</xhtml>
           <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
             <Method name="PubMqttMessage" ObjectId="f88b499e-2380-4a8d-922d-bd4560cf731b">
               <interface>
+                <returnType>
+                  <BOOL />
+                </returnType>
                 <inputVars>
                   <variable name="Suffix">
                     <type>
@@ -25724,7 +26095,7 @@ END_IF</xhtml>
               <body>
                 <ST>
                   <xhtml xmlns="http://www.w3.org/1999/xhtml">IF bInitMqttDone THEN
-		pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
+		PubMqttMessage := pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
 			Payload := Data,
 			Topic := CONCAT(THIS^.sMQTTPublishTopic, Suffix),
 			Qos := MQTT.QoS.ExactlyOnce,
@@ -26459,6 +26830,9 @@ SUPER^.InitBaseMqtt();
           <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
             <Method name="PubMqttMessage" ObjectId="13fac13c-4b42-4ce0-a979-2bd834913316">
               <interface>
+                <returnType>
+                  <BOOL />
+                </returnType>
                 <inputVars>
                   <variable name="Suffix">
                     <type>
@@ -26475,7 +26849,7 @@ SUPER^.InitBaseMqtt();
               <body>
                 <ST>
                   <xhtml xmlns="http://www.w3.org/1999/xhtml">IF bInitMqttDone THEN
-		pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
+		PubMqttMessage := pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_RS485,
 			Payload := Data,
 			Topic := CONCAT(CONCAT(psMqttPublishTopicPrefix^, MqttPublishTopicSuffix), Suffix),
 			Qos := MQTT.QoS.ExactlyOnce,
