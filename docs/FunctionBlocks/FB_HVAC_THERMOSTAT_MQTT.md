@@ -73,6 +73,34 @@ BOOL ──┤ SENSOR_VALID            │
 | `Data` | MQTT.CALLBACK_DATA |  | Received message, supplied by the callback collector. |
 <!-- fb-interface:end -->
 
+### **Setpoint and mode on a new instance**
+
+The heating setpoint and the mode are `VAR PERSISTENT`, so Home Assistant's last choice survives a power cycle. When a thermostat instance is added to a controller whose retain area already holds data, both read 0 - a setpoint of 0 °C and mode `off` - whatever initialiser the block or the instance gives them. A thermostat switched to `heat` in that state never calls for heat, because every room is above 0 °C.
+
+The block therefore seeds them the first time it runs, from two ordinary members that take effect where the instance is declared:
+
+| Member | Type | Default | Seeds |
+|:--|:--|:--|:--|
+| `rDefaultDesiredTemp` | REAL | `20` | the heating setpoint, kept within `MinAllowedTemp`..`MaxAllowedTemp` |
+| `eDefaultHvacMode` | E_HVAC_MODE | `E_HVAC_MODE.off` | the mode |
+
+```iecst
+fbThermostat1 : FB_HVAC_THERMOSTAT_MQTT(17, 24, 0.2) := (
+    FriendlyName        := 'Living room',
+    rDefaultDesiredTemp := 21,
+    eDefaultHvacMode    := E_HVAC_MODE.heat);
+```
+
+The seeded setpoint is kept within the instance's `MinAllowedTemp`..`MaxAllowedTemp`, like every setpoint the block accepts: a default outside that range seeds the nearest end of it. The seed fills in only a thermostat whose setpoint is still 0. Every setpoint the block accepts over MQTT is clamped into `MinAllowedTemp`..`MaxAllowedTemp`, so while `MinAllowedTemp` is above zero, 0 means the setpoint was never set. A thermostat that holds a setpoint keeps it and its mode.
+
+The mode is seeded only while it is `off`, so `auto` and `heat` are never replaced. An explicit `off` looks the same as one that was never set, so an `eDefaultHvacMode` other than `off` also applies to a thermostat whose setpoint was never set and whose mode is `off`, on a controller that is already running. With the default `off` the mode is left as it is.
+
+With `MinAllowedTemp` at 0 or below, a setpoint of 0 set from Home Assistant reads the same as a never-set one, and the seeded setpoint can itself be 0 - when `rDefaultDesiredTemp` is 0, or clamps to 0. The seed runs once per instance, so it can replace a setpoint of 0 only the first time the block runs, and a seeded 0 is not seeded again.
+
+When the block wires itself from `FriendlyName`, the seed runs before its first discovery config is published, so the config's initial temperature is the seeded setpoint. A project that calls `InitMqtt` and `InitMqttDiscovery` itself, before the block's first cycle, announces the setpoint the retain area held.
+
+`bPersistentSeeded` records that the seed has run. Like the other persistent members it needs an instance path in the project's persistent variable list (`GVL_PERSISTENT`), one line per instance; *Add all instance paths* in the IDE writes them. Without it the flag is not retained and the seed runs again on each start.
+
 ### **MQTT publish behavior**
 
 Requires method call `InitMQTT` to enable MQTT capabilities.

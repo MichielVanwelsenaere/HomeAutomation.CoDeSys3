@@ -1,7 +1,7 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <project xmlns="http://www.plcopen.org/xml/tc6_0200">
-  <fileHeader companyName="" productName="CODESYS" productVersion="CODESYS V3.5 SP21 Patch 3" creationDateTime="2026-10-31T13:34:59.3102457" />
-  <contentHeader name="HomeAutomation.project" modificationDateTime="2026-10-31T13:33:19.083136">
+  <fileHeader companyName="" productName="CODESYS" productVersion="CODESYS V3.5 SP21 Patch 3" creationDateTime="2026-12-10T21:33:22.7544694" />
+  <contentHeader name="HomeAutomation.project" modificationDateTime="2026-12-10T21:32:20.2879214">
     <coordinateInfo>
       <fbd>
         <scaling x="1" y="1" />
@@ -11399,6 +11399,34 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
                 <BOOL />
               </type>
             </variable>
+            <variable name="rDefaultDesiredTemp">
+              <type>
+                <REAL />
+              </type>
+              <initialValue>
+                <simpleValue value="20" />
+              </initialValue>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Where the persistent setpoint and mode below start when this instance has
+	   never been given them - see the seed at the top of the body. Ordinary
+	   members, so they take effect wherever the instance is declared, the way
+	   FriendlyName does:
+	     fbThermostat1 : FB_HVAC_THERMOSTAT_MQTT(17, 24, 0.2) := (
+	         FriendlyName := 'Living room', eDefaultHvacMode := E_HVAC_MODE.heat);
+	   An initialiser on the persistent members themselves is not enough: an
+	   instance added to a controller whose retain area already holds data reads
+	   them as 0. The mode defaults to off, which is where such a thermostat
+	   starts without a seed too, so nothing heats until somebody asks for it. </xhtml>
+              </documentation>
+            </variable>
+            <variable name="eDefaultHvacMode">
+              <type>
+                <derived name="E_HVAC_MODE" />
+              </type>
+              <initialValue>
+                <simpleValue value="E_HVAC_MODE.off" />
+              </initialValue>
+            </variable>
           </localVars>
           <localVars persistent="true">
             <variable name="rDesiredTemp">
@@ -11418,6 +11446,14 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
               <type>
                 <derived name="E_HVAC_MODE" />
               </type>
+            </variable>
+            <variable name="bPersistentSeeded">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE once the seed at the top of the body has run for this instance. </xhtml>
+              </documentation>
             </variable>
           </localVars>
           <inputVars>
@@ -11470,7 +11506,44 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
         </interface>
         <body>
           <ST>
-            <xhtml xmlns="http://www.w3.org/1999/xhtml">(* --- self-wiring prologue ----------------------------------------------------
+            <xhtml xmlns="http://www.w3.org/1999/xhtml">(* --- persistent seed ---------------------------------------------------------
+   rDesiredTemp and eHvacMode are VAR PERSISTENT. When this instance is added
+   to a controller whose retain area already holds data, both read 0 - a
+   heating setpoint of 0 and mode off - whatever initialiser the declaration
+   or the instance gives them. Switch that thermostat to heat and every real
+   room is already above setpoint, so it never calls for heat: silently, with
+   a valid sensor, a sane mode and nothing in the logic to point at.
+
+   So the first time the block runs it seeds both from rDefaultDesiredTemp and
+   eDefaultHvacMode, which can be set at the declaration. The setpoint is kept
+   within MinAllowedTemp..MaxAllowedTemp, as every setpoint the block accepts
+   is, so a default outside an instance's range seeds the nearest end of it
+   rather than a value Home Assistant could never have set. Only a setpoint still
+   at 0 counts as never set: PublishReceived clamps every setpoint it accepts
+   into MinAllowedTemp..MaxAllowedTemp, so 0 cannot have come from Home
+   Assistant unless MinAllowedTemp is 0 or below. A thermostat that already
+   holds a setpoint keeps it and its mode. The mode is seeded only while it is
+   off, so auto or heat is never replaced; an explicit off cannot be told from
+   a never-set one, so off does take the default.
+
+   One-shot, not a test on every cycle: otherwise a default of heat would
+   override a deliberate off on every cycle, and with MinAllowedTemp at 0 or
+   below a setpoint of 0 that Home Assistant did set would be seeded again.
+
+   Ahead of the prologue, so a block that wires itself from FriendlyName
+   announces the seeded setpoint as the initial temperature of its first
+   discovery config. *)
+IF NOT bPersistentSeeded THEN
+	bPersistentSeeded := TRUE;
+	IF rDesiredTemp = 0 THEN
+		rDesiredTemp := LIMIT(MinAllowedTemp, rDefaultDesiredTemp, MaxAllowedTemp);
+		IF eHvacMode = E_HVAC_MODE.off THEN
+			eHvacMode := eDefaultHvacMode;
+		END_IF
+	END_IF
+END_IF
+
+(* --- self-wiring prologue ----------------------------------------------------
    Makes the InitMqtt and InitMqttDiscovery* calls optional. Set FriendlyName at
    the declaration site and this block wires itself from GVL_MQTT on its
    first cyclic call, then announces itself to Home Assistant.
@@ -27896,7 +27969,7 @@ keep sweeping stSettings or go and look at the wiring.</xhtml>
               <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                 <Attributes>
                   <Attribute Name="qualified_only" Value="" />
-                  <Attribute Name="checksumnoinit_override" Value="193205420" />
+                  <Attribute Name="checksumnoinit_override" Value="165863517" />
                   <Attribute Name="init_related_code" Value="e2545669-e23e-45fa-90bb-dcdbc35c83a4" />
                 </Attributes>
               </data>
