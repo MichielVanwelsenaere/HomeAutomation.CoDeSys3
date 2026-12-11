@@ -68,7 +68,7 @@ This will add a device to the project, in this example a PFC200 is used. Adapt t
 
 <img src="../_img/GettingStartedGuide/DownloadMissingLibraries.png" alt="drawing"/>
 
-3. Go to the *Library Manager* menu and install all libraries from the [src/Libraries](https://github.com/MichielVanwelsenaere/HomeAutomation.CoDeSys3/tree/master/src/Libraries) folder.
+3. Go to the *Library Manager* menu and install all libraries from the [src/Libraries](https://github.com/MichielVanwelsenaere/HomeAutomation.CoDeSys3/tree/master/src/Libraries) folder. The project resolves `PRO_JSON` to version 1.0.21.0 (`PRO_JSON 1.0.21.0 Codesys SP17.library`), so a build that reports *PRO JSON, 1.0.21.0* as missing means that file has not been installed yet.
 
 <img src="../_img/GettingStartedGuide/InstallLibraries.png" alt="drawing"/>
 
