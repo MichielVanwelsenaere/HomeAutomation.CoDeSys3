@@ -94,7 +94,7 @@ BOOL ──┤ ProcessImageValid     EVENT ├── BOOL
 | `MQTTPublishPrefix` | POINTER TO STRING |  | Pointer to the MQTT publish prefix used for this block. The function block name is appended automatically. |
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 
-**`InitMqttDiscovery`** — Publishes the Home Assistant discovery config for the consumption sensor. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes the Home Assistant discovery config for the consumption sensor. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -201,6 +201,18 @@ The block takes no commands, and subscribes to nothing.
 
 The publish topic is `GVL_MQTT.MqttPubCounterPrefix` plus the instance name, so the instance in the
 code example publishes to `Devices/PLC/Lab/Out/Counters/fbDiPulse001/TOTAL`.
+
+The Home Assistant discovery config is offered until the publish queue takes it:
+`bInitMqttDiscoveryDone` stays FALSE until then, and the self-wiring prologue calls
+`InitMqttDiscovery` again on every cycle. A config that finds its lane full at
+startup is therefore announced a little later rather than not at all. An explicit
+caller gets the same by repeating the call until that flag is set; once it is, the
+call does nothing.
+
+A total - including the 0 published after a start - is recorded as published only once
+the publish queue has taken it. Until then it stays pending and the newest total is
+offered again on every cycle, so a refused publish delays the count on the broker
+rather than losing it.
 
 ### **Code example**
 

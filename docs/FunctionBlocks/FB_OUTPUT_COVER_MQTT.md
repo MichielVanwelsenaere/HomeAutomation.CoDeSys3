@@ -63,7 +63,7 @@ BOOL ──┤ PRIO_DN              │
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 | `pMqttCallbackCollector` | POINTER TO MQTT.CallbackCollector |  | Pointer to the callback collector this block registers with to receive subscription messages. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -97,6 +97,19 @@ confidently wrong `OPEN` or `CLOSED` would mislead automations more than no
 position does.
 
 MQTT publish topic is a concatenation of the publish prefix and the function block name.
+
+The Home Assistant discovery config is offered until the publish queue takes it:
+`bInitMqttDiscoveryDone` stays FALSE until then, and the self-wiring prologue calls
+`InitMqttDiscovery` again on every cycle. A config that finds its lane full at
+startup is therefore announced a little later rather than not at all. An explicit
+caller gets the same by repeating the call until that flag is set; once it is, the
+call does nothing.
+
+The cover state is worked out every cycle from the motor outputs and the travel timer,
+whether or not MQTT is ready, and published whenever it differs from what was last
+published - recorded only once the publish queue has taken it. A movement that starts
+or ends while the queue refuses messages is therefore still reported, as the state the
+cover is in by the time it can be.
 
 ### **MQTT subscribe behavior**
 

@@ -48,7 +48,7 @@ BOOL ──┤ IN              OUT ├── BOOL
 | `MQTTPublishPrefix` | POINTER TO STRING |  | Pointer to the MQTT publish prefix used for this block. The function block name is appended automatically. |
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -67,3 +67,13 @@ Requires method call `InitMQTT` to enable MQTT capabilities.
 | **output changes: OUT** | A change is detected on output `OUT`. | `TRUE/FALSE` | 2 | `TRUE` | yes |
 
 MQTT publish topic is a concatenation of the publish prefix and the function block name.
+
+The Home Assistant discovery config is offered until the publish queue takes it:
+`bInitMqttDiscoveryDone` stays FALSE until then, and the self-wiring prologue calls
+`InitMqttDiscovery` again on every cycle. A config that finds its lane full at
+startup is therefore announced a little later rather than not at all.
+
+A change is recorded as published only once the publish queue has taken it. One that
+cannot be queued yet (MQTT not wired, or its lane full) is offered again on the next
+cycle, so the retained topic always catches up with the block. The startup publish
+likewise repeats until it has been taken.

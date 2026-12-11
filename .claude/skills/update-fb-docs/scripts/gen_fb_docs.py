@@ -124,8 +124,10 @@ GLOSSARY = {
     "InitMqtt": "Enables MQTT on the function block. Call once at startup.",
     "InitBaseMqtt": "Shared MQTT setup inherited from `FB_MQTT_BASE`.",
     "InitMqttDiscovery": "Publishes a Home Assistant MQTT discovery config so the "
-                         "entity is created automatically. Call once at startup, "
-                         "after `InitMqtt`.",
+                         "entity is created automatically. Call it every cycle after "
+                         "`InitMqtt` until `bInitMqttDiscoveryDone` is set - it does "
+                         "nothing once it is. A block wired by its `FriendlyName` "
+                         "does this itself.",
     "PublishReceived": "Callback invoked by the callback collector when a message "
                        "arrives on the subscribed topic. Not called directly.",
     "ConfigureFunctionBlock": "Overrides the default behaviour characteristics. "
@@ -381,7 +383,9 @@ def method_desc(name, descs):
         entity = re.sub(r"(?<!^)(?=[A-Z])", " ",
                         name[len("InitMqttDiscoveryAs"):]).lower()
         return (f"Publishes a Home Assistant MQTT discovery config for this block "
-                f"as a **{entity}** entity. Call once at startup, after `InitMqtt`.")
+                f"as a **{entity}** entity. Call it every cycle after `InitMqtt` until "
+                f"`bInitMqttDiscoveryDone` is set - it does nothing once it is. A block "
+                f"wired by its `FriendlyName` does this itself.")
     if name.startswith("InitMqttDiscovery"):
         return GLOSSARY["InitMqttDiscovery"]
     return None

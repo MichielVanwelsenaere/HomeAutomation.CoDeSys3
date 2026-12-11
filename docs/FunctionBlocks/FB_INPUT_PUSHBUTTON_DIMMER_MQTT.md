@@ -78,7 +78,7 @@ BOOL ──┤ RST                      SINGLE ├── BOOL
 | `Qos_Dimm` | MQTT.QoS |  | MQTT QoS used for the dimmer value events. |
 | `Delta_Dimm` | INT |  | Resolution of the dimmer events: only publish once the value has moved by at least this much. The final value is always published, so MQTT and the output never drift apart. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -117,6 +117,19 @@ Assistant restart the sensor takes its value back from the broker instead of rea
 until somebody dims something, and a level that has never moved is published anyway so a freshly
 discovered entity is not born empty. `Delta_Dimm` decides the rest, with the value on release
 always sent so MQTT and the output cannot drift apart.
+
+Each of this block's Home Assistant discovery configs is marked as the publish queue
+takes it, and the block counts as announced - `bInitMqttDiscoveryDone` - only once
+all of them have been. Until then the self-wiring prologue calls `InitMqttDiscovery`
+again on every cycle, and only the configs still missing are offered. A config that
+finds its lane full at startup is therefore announced a little later rather than not
+at all. An explicit caller gets the same by repeating the call until that flag is set.
+
+`DIM`, `Q`, `DBL` and `P_LONG` are recorded as published only once the publish queue
+has taken them; one that cannot be queued yet (MQTT not wired, or its lane full) is
+offered again on the next cycle. `P_LONG` is compared with what was last published
+rather than taken from an edge. The `SINGLE`, `DOUBLE` and `LONG` presses are events:
+a press the queue refuses is dropped rather than delivered late.
 
 ### **Home Assistant entities**
 

@@ -60,7 +60,7 @@ BOOL ──┤ FEEDBACK                │
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 | `pMqttCallbackCollector` | POINTER TO MQTT.CallbackCollector |  | Pointer to the callback collector this block registers with to receive subscription messages. |
 
-**`InitMqttDiscoveryAsFan`** — Publishes a Home Assistant MQTT discovery config for this block as a **fan** entity. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscoveryAsFan`** — Publishes a Home Assistant MQTT discovery config for this block as a **fan** entity. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -69,7 +69,7 @@ BOOL ──┤ FEEDBACK                │
 | `overruleId` | STRING(255) | `''` | Overrides the generated entity id. Leave empty to derive it from the function block name. |
 | `RelayType` | E_RELAY_TYPE | `E_RELAY_TYPE.NO` | Which way round the driven contact sits: `E_RELAY_TYPE.NO` (the default) means the load is live when the output is TRUE, `E_RELAY_TYPE.NC` means it is live when the output is FALSE. Swaps the payload pair so the entity reports the state of the load rather than of the coil. |
 
-**`InitMqttDiscoveryAsLight`** — Publishes a Home Assistant MQTT discovery config for this block as a **light** entity. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscoveryAsLight`** — Publishes a Home Assistant MQTT discovery config for this block as a **light** entity. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -78,7 +78,7 @@ BOOL ──┤ FEEDBACK                │
 | `overruleId` | STRING(255) | `''` | Overrides the generated entity id. Leave empty to derive it from the function block name. |
 | `RelayType` | E_RELAY_TYPE | `E_RELAY_TYPE.NO` | Which way round the driven contact sits: `E_RELAY_TYPE.NO` (the default) means the load is live when the output is TRUE, `E_RELAY_TYPE.NC` means it is live when the output is FALSE. Swaps the payload pair so the entity reports the state of the load rather than of the coil. |
 
-**`InitMqttDiscoveryAsLock`** — Publishes a Home Assistant MQTT discovery config for this block as a **lock** entity. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscoveryAsLock`** — Publishes a Home Assistant MQTT discovery config for this block as a **lock** entity. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -87,7 +87,7 @@ BOOL ──┤ FEEDBACK                │
 | `overruleId` | STRING(255) | `''` | Overrides the generated entity id. Leave empty to derive it from the function block name. |
 | `RelayType` | E_RELAY_TYPE | `E_RELAY_TYPE.NO` | Which way round the driven contact sits: `E_RELAY_TYPE.NO` (the default) means the load is live when the output is TRUE, `E_RELAY_TYPE.NC` means it is live when the output is FALSE. Swaps the payload pair so the entity reports the state of the load rather than of the coil. |
 
-**`InitMqttDiscoveryAsSiren`** — Publishes a Home Assistant MQTT discovery config for this block as a **siren** entity. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscoveryAsSiren`** — Publishes a Home Assistant MQTT discovery config for this block as a **siren** entity. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -96,7 +96,7 @@ BOOL ──┤ FEEDBACK                │
 | `overruleId` | STRING(255) | `''` | Overrides the generated entity id. Leave empty to derive it from the function block name. |
 | `RelayType` | E_RELAY_TYPE | `E_RELAY_TYPE.NO` | Which way round the driven contact sits: `E_RELAY_TYPE.NO` (the default) means the load is live when the output is TRUE, `E_RELAY_TYPE.NC` means it is live when the output is FALSE. Swaps the payload pair so the entity reports the state of the load rather than of the coil. |
 
-**`InitMqttDiscoveryAsSwitch`** — Publishes a Home Assistant MQTT discovery config for this block as a **switch** entity. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscoveryAsSwitch`** — Publishes a Home Assistant MQTT discovery config for this block as a **switch** entity. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -121,6 +121,18 @@ Requires method call `InitMQTT` to enable MQTT capabilities.
 | **Input changes: FEEDBACK**   | A change is detected on input `FEEDBACK`. | `TRUE/FALSE` | 2 | `TRUE` | yes
 
 MQTT publish topic is a concatenation of the publish prefix and the function block name. 
+
+The Home Assistant discovery config is offered until the publish queue takes it:
+`bInitMqttDiscoveryDone` stays FALSE until then, and the self-wiring prologue calls
+`InitMqttDiscoveryAs*` again on every cycle. A config that finds its lane full at
+startup is therefore announced a little later rather than not at all. An explicit
+caller gets the same by repeating the call until that flag is set; once it is, the
+call does nothing.
+
+A change is recorded as published only once the publish queue has taken it. One that
+cannot be queued yet (MQTT not wired, or its lane full) is offered again on the next
+cycle, so the retained topic always catches up with the block. The startup publish
+likewise repeats until it has been taken.
 
 ### **MQTT subscribe behavior**
 Requires method call `InitMQTT` to enable MQTT capabilities.

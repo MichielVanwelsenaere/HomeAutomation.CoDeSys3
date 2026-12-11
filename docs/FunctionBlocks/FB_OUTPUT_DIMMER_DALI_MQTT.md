@@ -107,7 +107,7 @@ WagoAppDALI.typBallast ──┤ BALLAST         STATUS_LED ├── BOOL
 | `pMqttPublishQueue` | POINTER TO FB_MQTT_PUBLISH_QUEUE |  | Pointer to the shared MQTT queue that carries messages to the broker. |
 | `pMqttCallbackCollector` | POINTER TO MQTT.CallbackCollector |  | Pointer to the callback collector this block registers with to receive subscription messages. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -157,6 +157,19 @@ Requires method call `InitMQTT` to enable MQTT capabilities.
 | **Light intensity value changes to 0 or 100** | Light intensity value changes to minimum or maximum value, published on `BRIGHTNESS` subtopic. | `ON/OFF`      | 2 | `TRUE`      | yes, if light intensity value > 0                   |
 
 (\*): MQTT publish topic is a concatenation of the publish prefix variable, the function block name and the name of the output.
+
+The Home Assistant discovery config is offered until the publish queue takes it:
+`bInitMqttDiscoveryDone` stays FALSE until then. This block has no self-wiring
+prologue, so its caller has to call `InitMqttDiscovery` every cycle after `InitMqtt`
+until that flag is set - from a cyclic action, not an init step that runs once. Once
+the flag is set the call does nothing.
+
+The brightness and the on/off state are published whenever they differ from what was
+last published, when a command asks for its value to be echoed, and once after a start
+- each on its own - and are recorded only once the publish queue has taken them. One
+that cannot be queued yet (MQTT not wired, or its lane full) is offered again on the
+next cycle. The dimmer can be operated before MQTT is wired; nothing is published
+until it is.
 
 ### **MQTT subscribe behavior**
 

@@ -78,7 +78,7 @@ BOOL ──┤ RST                   │
 | `Qos_Dimm` | MQTT.QoS |  | MQTT QoS used for the dimmer value events. |
 | `Delta_Dimm` | INT |  | Resolution of the dimmer events: only publish once the value has moved by at least this much. The final value is always published, so MQTT and the output never drift apart. |
 
-**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call once at startup, after `InitMqtt`.
+**`InitMqttDiscovery`** — Publishes a Home Assistant MQTT discovery config so the entity is created automatically. Call it every cycle after `InitMqtt` until `bInitMqttDiscoveryDone` is set - it does nothing once it is. A block wired by its `FriendlyName` does this itself.
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -118,6 +118,20 @@ Requires method call `InitMQTT` to enable MQTT capabilities.
 | **Output changes: OUT** | A change is detected on output `OUT`. (\*) | `0-255`      | configured in method call `InitMQTT` | `TRUE`      | no                   |
 
 (\*): MQTT publish topic is a concatenation of the publish prefix variable, the function block name and the name of the output.
+
+The Home Assistant discovery config is offered until the publish queue takes it:
+`bInitMqttDiscoveryDone` stays FALSE until then, and the self-wiring prologue calls
+`InitMqttDiscovery` again on every cycle. A config that finds its lane full at
+startup is therefore announced a little later rather than not at all. An explicit
+caller gets the same by repeating the call until that flag is set; once it is, the
+call does nothing.
+
+`OUT` and `Q` are recorded as published only once the publish queue has taken them;
+one that cannot be queued yet (MQTT not wired, or its lane full) is offered again on
+the next cycle, and each owes one publish after a start on its own. The output is
+restored from its persistent copy once, at startup, and that copy is the last value
+the queue accepted - so a level set while the queue was refusing messages, and lost to
+a power cut before it could be published, is restored as the level before it.
 
 ### **MQTT subscribe behavior**
 
