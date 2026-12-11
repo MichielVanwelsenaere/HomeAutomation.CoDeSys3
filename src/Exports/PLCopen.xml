@@ -1,7 +1,7 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <project xmlns="http://www.plcopen.org/xml/tc6_0200">
-  <fileHeader companyName="" productName="CODESYS" productVersion="CODESYS V3.5 SP21 Patch 3" creationDateTime="2026-12-10T21:33:22.7544694" />
-  <contentHeader name="HomeAutomation.project" modificationDateTime="2026-12-10T21:32:20.2879214">
+  <fileHeader companyName="" productName="CODESYS" productVersion="CODESYS V3.5 SP21 Patch 3" creationDateTime="2026-12-11T08:01:53.2219626" />
+  <contentHeader name="HomeAutomation.project" modificationDateTime="2026-12-11T07:58:58.9860413">
     <coordinateInfo>
       <fbd>
         <scaling x="1" y="1" />
@@ -331,10 +331,30 @@ Out of sequence at 24 because Duco added it after the 11..19 block was allocated
               <value name="off" value="0" />
               <value name="auto" value="1" />
               <value name="heat" value="2" />
+              <value name="cool" value="3" />
+              <value name="heat_cool" value="4" />
             </values>
           </enum>
         </baseType>
         <addData>
+          <data name="http://www.3s-software.com/plcopenxml/enumvaluedocumentation" handleUnknown="implementation">
+            <EnumValueDocumentation>
+              <EnumValue>
+                <Name>cool</Name>
+                <Documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> Cooling only. Offered and accepted only by a thermostat with HasCooling.</xhtml>
+                </Documentation>
+              </EnumValue>
+              <EnumValue>
+                <Name>heat_cool</Name>
+                <Documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> Heating and cooling both live, against a pair of setpoints: the heating
+ setpoint is the low end, the cooling setpoint the high end. The mode Home
+ Assistant shows two sliders for. Offered only with HasCooling.</xhtml>
+                </Documentation>
+              </EnumValue>
+            </EnumValueDocumentation>
+          </data>
           <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
             <Attributes>
               <Attribute Name="qualified_only" Value="" />
@@ -668,6 +688,139 @@ Out of sequence at 24 because Duco added it after the 11..19 block was allocated
           </data>
           <data name="http://www.3s-software.com/plcopenxml/objectid" handleUnknown="discard">
             <ObjectId>aa8004f4-139d-44a5-86eb-d18891b8fa63</ObjectId>
+          </data>
+        </addData>
+      </dataType>
+      <dataType name="MQTT_DISCOVERY_CLIMATE_COOL">
+        <baseType>
+          <struct>
+            <variable name="init">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> initial desired temperature</xhtml>
+              </documentation>
+            </variable>
+            <variable name="curr_temp_t">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> current temperature topic</xhtml>
+              </documentation>
+            </variable>
+            <variable name="curr_hum_t">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> current humidity topic</xhtml>
+              </documentation>
+            </variable>
+            <variable name="modes">
+              <type>
+                <array>
+                  <dimension lower="1" upper="5" />
+                  <baseType>
+                    <derived name="JSONVAR" />
+                  </baseType>
+                </array>
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> modes</xhtml>
+              </documentation>
+            </variable>
+            <variable name="mode_cmd_t">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> mode command topic</xhtml>
+              </documentation>
+            </variable>
+            <variable name="mode_stat_t">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> mode state topic</xhtml>
+              </documentation>
+            </variable>
+            <variable name="temp_cmd_t">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> temperature command topic</xhtml>
+              </documentation>
+            </variable>
+            <variable name="temp_stat_t">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> temperature state topic</xhtml>
+              </documentation>
+            </variable>
+            <variable name="temp_lo_cmd_t">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> low setpoint command topic. Its presence is what gives the entity a target range at all. Abbreviated lo, not low.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="temp_lo_stat_t">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> low setpoint state topic</xhtml>
+              </documentation>
+            </variable>
+            <variable name="temp_hi_cmd_t">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> high setpoint command topic</xhtml>
+              </documentation>
+            </variable>
+            <variable name="temp_hi_stat_t">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> high setpoint state topic</xhtml>
+              </documentation>
+            </variable>
+            <variable name="temp_step">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> temperature step</xhtml>
+              </documentation>
+            </variable>
+            <variable name="opt">
+              <type>
+                <derived name="JSONVAR" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml">  optimistic</xhtml>
+              </documentation>
+            </variable>
+          </struct>
+        </baseType>
+        <addData>
+          <data name="http://www.3s-software.com/plcopenxml/datatypeinheritance" handleUnknown="implementation">
+            <Inheritance>
+              <Extends>MQTT_DISCOVERY_BASE</Extends>
+            </Inheritance>
+          </data>
+          <data name="http://www.3s-software.com/plcopenxml/objectid" handleUnknown="discard">
+            <ObjectId>3b6b276c-46eb-4801-be18-26cbb73ae020</ObjectId>
           </data>
         </addData>
       </dataType>
@@ -11563,6 +11716,16 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
                 <BOOL />
               </type>
             </variable>
+            <variable name="COOL">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Cooling demand. Always FALSE unless HasCooling, so a caller that ignores it
+	   loses nothing and a heating-only thermostat cannot cool. Never TRUE
+	   together with OUT. </xhtml>
+              </documentation>
+            </variable>
           </outputVars>
           <localVars>
             <variable name="sInstancePath">
@@ -11706,6 +11869,115 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
                 <REAL />
               </type>
             </variable>
+            <variable name="HasCooling">
+              <type>
+                <BOOL />
+              </type>
+              <initialValue>
+                <simpleValue value="FALSE" />
+              </initialValue>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Opt-in cooling. FALSE is the heating-only thermostat: three modes announced,
+	   COOL never set, the cooling setpoint never read, and every topic, payload
+	   and discovery config the same as a block without cooling. Set it where the
+	   instance is declared, the way FriendlyName is. </xhtml>
+              </documentation>
+            </variable>
+            <variable name="eModeNow">
+              <type>
+                <derived name="E_HVAC_MODE" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The mode as this cycle's publishes read it, once, so that MODE, the setpoint
+	   they choose and the kind they publish agree even if PublishReceived changes
+	   the mode meanwhile. </xhtml>
+              </documentation>
+            </variable>
+            <variable name="rActiveSetpoint">
+              <type>
+                <REAL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The single setpoint Home Assistant is shown: the cooling one in cool mode,
+	   the heating one otherwise. Written only by the body. </xhtml>
+              </documentation>
+            </variable>
+            <variable name="bPreviousCool">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> COOL as last taken by the publish queue, and whether it has been sent once.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bCoolSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="bRangeActive">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE while the entity carries its range (heat_cool) rather than its single
+	   setpoint. </xhtml>
+              </documentation>
+            </variable>
+            <variable name="rPublishedLow">
+              <type>
+                <REAL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The range ends as last taken by the publish queue, their Sent flags, and
+ their snapshots - PublishReceived can change either end, like DESIRED_TEMP.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="rPublishedHigh">
+              <type>
+                <REAL />
+              </type>
+            </variable>
+            <variable name="bLowSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="bHighSent">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="rLowSnap">
+              <type>
+                <REAL />
+              </type>
+            </variable>
+            <variable name="rHighSnap">
+              <type>
+                <REAL />
+              </type>
+            </variable>
+            <variable name="bDesiredTempCleared">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE once an empty retained payload has deleted that topic at the broker,
+	   one flag per topic. Cleared again when the topic is published, so the
+	   next change of kind deletes it once more. </xhtml>
+              </documentation>
+            </variable>
+            <variable name="bLowCleared">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="bHighCleared">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
             <variable name="rDefaultDesiredTemp">
               <type>
                 <REAL />
@@ -11714,7 +11986,7 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
                 <simpleValue value="20" />
               </initialValue>
               <documentation>
-                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Where the persistent setpoint and mode below start when this instance has
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Where the persistent setpoints and mode below start when this instance has
 	   never been given them - see the seed at the top of the body. Ordinary
 	   members, so they take effect wherever the instance is declared, the way
 	   FriendlyName does:
@@ -11723,8 +11995,17 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
 	   An initialiser on the persistent members themselves is not enough: an
 	   instance added to a controller whose retain area already holds data reads
 	   them as 0. The mode defaults to off, which is where such a thermostat
-	   starts without a seed too, so nothing heats until somebody asks for it. </xhtml>
+	   starts without a seed too, so nothing heats or cools until somebody asks
+	   for it. </xhtml>
               </documentation>
+            </variable>
+            <variable name="rDefaultDesiredCoolTemp">
+              <type>
+                <REAL />
+              </type>
+              <initialValue>
+                <simpleValue value="24" />
+              </initialValue>
             </variable>
             <variable name="eDefaultHvacMode">
               <type>
@@ -11760,6 +12041,16 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
               </type>
               <documentation>
                 <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE once the seed at the top of the body has run for this instance. </xhtml>
+              </documentation>
+            </variable>
+            <variable name="rDesiredCoolTemp">
+              <type>
+                <REAL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Cooling setpoint, kept apart from rDesiredTemp so that switching mode in
+	   Home Assistant does not drag the heating setpoint with it. The high end of
+	   the heat_cool range. Read only with HasCooling. </xhtml>
               </documentation>
             </variable>
           </localVars>
@@ -11850,6 +12141,34 @@ IF NOT bPersistentSeeded THEN
 	END_IF
 END_IF
 
+(* The cooling setpoint is seeded on its own test, not inside the one-shot
+   above: a controller that ran this block before it had cooling has
+   bPersistentSeeded TRUE already, and would keep a cooling setpoint of 0 -
+   which in cool mode cools the room all the way down to MinAllowedTemp. Kept
+   within MinAllowedTemp..MaxAllowedTemp like the heating setpoint, and not
+   below the heating setpoint, the way PublishReceived keeps the heat_cool
+   range ordered. Safe for the same reason as the heating seed: every cooling
+   setpoint the block accepts is clamped into that range, so 0 cannot have
+   come from Home Assistant while MinAllowedTemp is above zero. Not one-shot:
+   with MinAllowedTemp at 0 or below, a cooling setpoint of 0 set from Home
+   Assistant is seeded again on the next cycle. *)
+IF HasCooling AND rDesiredCoolTemp = 0 THEN
+	rDesiredCoolTemp := MAX(LIMIT(MinAllowedTemp, rDefaultDesiredCoolTemp, MaxAllowedTemp), rDesiredTemp);
+END_IF
+
+(* Without HasCooling the cooling modes do not exist for this thermostat. One
+   can still be here - held in the retain area from when the instance had
+   cooling, or seeded from eDefaultHvacMode - and it is mapped to the mode that
+   does the heating half of it, so the thermostat neither sits in a mode Home
+   Assistant was not offered nor stops heating. A no-op for off, auto and heat. *)
+IF NOT HasCooling THEN
+	IF eHvacMode = E_HVAC_MODE.cool THEN
+		eHvacMode := E_HVAC_MODE.off;
+	ELSIF eHvacMode = E_HVAC_MODE.heat_cool THEN
+		eHvacMode := E_HVAC_MODE.heat;
+	END_IF
+END_IF
+
 (* --- self-wiring prologue ----------------------------------------------------
    Makes the InitMqtt and InitMqttDiscovery* calls optional. Set FriendlyName at
    the declaration site and this block wires itself from GVL_MQTT on its
@@ -11900,7 +12219,10 @@ IF bSensorFault THEN
 	(* Fail safe: no heat demand on a suspect sensor. For a heating system this is
 	   the branch that matters - the alternative is calling for heat forever. *)
 	OUT := FALSE;
-ELSIF NOT ENABLED OR eHvacMode = E_HVAC_MODE.off THEN
+ELSIF NOT ENABLED OR eHvacMode = E_HVAC_MODE.off OR eHvacMode = E_HVAC_MODE.cool THEN
+	(* Cooling is not this chain's business, but leaving OUT alone in cool mode
+	   would strand a heat demand raised before the mode changed. Unreachable
+	   without HasCooling: PublishReceived will not accept the mode. *)
 	OUT := FALSE;
 ELSIF MEASURED_TEMP &gt; MaxAllowedTemp THEN
 	OUT := FALSE;
@@ -11912,7 +12234,51 @@ ELSIF ENABLED AND eHvacMode = E_HVAC_MODE.heat AND MEASURED_TEMP &lt; (rDesiredT
 	OUT := TRUE;
 ELSIF ENABLED AND eHvacMode = E_HVAC_MODE.heat AND MEASURED_TEMP &gt; (rDesiredTemp + Hysteresis) THEN
 	OUT := FALSE;
+(* heat_cool heats against the SAME setpoint heat does - rDesiredTemp is the
+   low end of the range - so these two branches are the heat ones again with
+   the mode swapped. Kept separate rather than ORed into them, so that the
+   heating behaviour of a heat-only thermostat cannot be changed by an edit to
+   the range case. Unreachable without HasCooling. *)
+ELSIF ENABLED AND eHvacMode = E_HVAC_MODE.heat_cool AND MEASURED_TEMP &lt; (rDesiredTemp - Hysteresis) THEN
+	OUT := TRUE;
+ELSIF ENABLED AND eHvacMode = E_HVAC_MODE.heat_cool AND MEASURED_TEMP &gt; (rDesiredTemp + Hysteresis) THEN
+	OUT := FALSE;
 END_IF
+
+(* --- cooling ------------------------------------------------------------------
+   Deliberately its own chain below the heating one, rather than more branches
+   inside it: the heating behaviour cannot be changed by an edit to the cooling
+   case. It cannot fire at all without HasCooling, and the sensor fault that
+   refuses to heat refuses to cool for the same reason. MinAllowedTemp is a
+   floor here, as MaxAllowedTemp is a ceiling on the heating side. The two
+   outputs are never both TRUE: cool mode forces OUT off above, and heat_cool
+   heats below rDesiredTemp and cools above rDesiredCoolTemp. *)
+IF NOT HasCooling OR bSensorFault OR NOT ENABLED
+		OR (eHvacMode &lt;&gt; E_HVAC_MODE.cool AND eHvacMode &lt;&gt; E_HVAC_MODE.heat_cool) THEN
+	COOL := FALSE;
+ELSIF MEASURED_TEMP &lt; MinAllowedTemp THEN
+	COOL := FALSE;
+ELSIF MEASURED_TEMP &gt; (rDesiredCoolTemp + Hysteresis) THEN
+	COOL := TRUE;
+ELSIF MEASURED_TEMP &lt; (rDesiredCoolTemp - Hysteresis) THEN
+	COOL := FALSE;
+END_IF
+(* Heating wins. The two chains decide independently, so this is what makes OUT
+   and COOL never both TRUE: in heat_cool with the setpoints inverted (set apart
+   from each other while in heat and cool), and for the one cycle in which
+   PublishReceived, in the higher-priority MQTT task, changes the mode between
+   the two chains. *)
+IF OUT THEN
+	COOL := FALSE;
+END_IF
+
+eModeNow := eHvacMode;
+(* In heat_cool the entity carries a RANGE and Home Assistant hides the single
+   setpoint; in every other mode it is the other way round. It hides one kind
+   when it RECEIVES a value on the other, so publishing the inactive kind is not
+   merely redundant - it brings it back and leaves both showing. Only the live
+   kind is published. *)
+bRangeActive := HasCooling AND (eModeNow = E_HVAC_MODE.heat_cool);
 
 (* Every topic below is published when its value differs from what the queue
    last took, or when it still owes a publish - once after a start, and for MODE
@@ -11940,8 +12306,8 @@ IF bInitMqttDone THEN
 			bMinTempSent := TRUE;
 		END_IF
 	END_IF
-	IF (ePublishedMode &lt;&gt; eHvacMode) OR NOT bModeSent THEN
-		eModeSnap := eHvacMode;
+	IF (ePublishedMode &lt;&gt; eModeNow) OR NOT bModeSent THEN
+		eModeSnap := eModeNow;
 		bModeSent := TRUE;
 		IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
 				Payload := TO_STRING(eModeSnap),
@@ -11953,8 +12319,15 @@ IF bInitMqttDone THEN
 			bModeSent := FALSE;
 		END_IF
 	END_IF
-	IF (rPublishedDesiredTemp &lt;&gt; rDesiredTemp) OR NOT bDesiredTempSent THEN
-		rDesiredTempSnap := rDesiredTemp;
+	(* The single setpoint is the one the mode is about. Without HasCooling it is
+	   always rDesiredTemp. *)
+	IF HasCooling AND eModeNow = E_HVAC_MODE.cool THEN
+		rActiveSetpoint := rDesiredCoolTemp;
+	ELSE
+		rActiveSetpoint := rDesiredTemp;
+	END_IF
+	IF NOT bRangeActive AND ((rPublishedDesiredTemp &lt;&gt; rActiveSetpoint) OR NOT bDesiredTempSent) THEN
+		rDesiredTempSnap := rActiveSetpoint;
 		bDesiredTempSent := TRUE;
 		IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
 				Payload := REAL_TO_STRING(rDesiredTempSnap),
@@ -11962,6 +12335,7 @@ IF bInitMqttDone THEN
 				Qos := MQTT.QoS.ExactlyOnce,
 				MqttRetain := TRUE) THEN
 			rPublishedDesiredTemp := rDesiredTempSnap;
+			bDesiredTempCleared := FALSE;
 		ELSE
 			bDesiredTempSent := FALSE;
 		END_IF
@@ -12004,6 +12378,93 @@ IF bInitMqttDone THEN
 				MqttRetain := TRUE) THEN
 			bPreviousFault := bSensorFault;
 			bFaultSent := TRUE;
+		END_IF
+	END_IF
+	IF HasCooling THEN
+		IF (bPreviousCool &lt;&gt; COOL) OR NOT bCoolSent THEN
+			IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+					Payload := BOOL_TO_STRING(COOL),
+					Topic := CONCAT(sMQTTPublishTopic, '/COOL'),
+					Qos := MQTT.QoS.ExactlyOnce,
+					MqttRetain := TRUE) THEN
+				bPreviousCool := COOL;
+				bCoolSent := TRUE;
+			END_IF
+		END_IF
+	END_IF
+	(* The range ends, published only while the range is the live kind. *)
+	IF bRangeActive THEN
+		IF (rPublishedLow &lt;&gt; rDesiredTemp) OR NOT bLowSent THEN
+			rLowSnap := rDesiredTemp;
+			bLowSent := TRUE;
+			IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+					Payload := REAL_TO_STRING(rLowSnap),
+					Topic := CONCAT(sMQTTPublishTopic, '/DESIRED_TEMP_LOW'),
+					Qos := MQTT.QoS.ExactlyOnce,
+					MqttRetain := TRUE) THEN
+				rPublishedLow := rLowSnap;
+				bLowCleared := FALSE;
+			ELSE
+				bLowSent := FALSE;
+			END_IF
+		END_IF
+		IF (rPublishedHigh &lt;&gt; rDesiredCoolTemp) OR NOT bHighSent THEN
+			rHighSnap := rDesiredCoolTemp;
+			bHighSent := TRUE;
+			IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+					Payload := REAL_TO_STRING(rHighSnap),
+					Topic := CONCAT(sMQTTPublishTopic, '/DESIRED_TEMP_HIGH'),
+					Qos := MQTT.QoS.ExactlyOnce,
+					MqttRetain := TRUE) THEN
+				rPublishedHigh := rHighSnap;
+				bHighCleared := FALSE;
+			ELSE
+				bHighSent := FALSE;
+			END_IF
+		END_IF
+	END_IF
+	(* Home Assistant hides the inactive kind when it RECEIVES a value on the
+	   other, and a retained message is received again on every reconnect. So
+	   the inactive kind must not merely stop being published: it is deleted with
+	   an empty retained payload, which Home Assistant ignores as a value.
+	   Otherwise one retained single setpoint collapses the range to one slider
+	   each time Home Assistant reconnects. Each topic is deleted once at start,
+	   to clear what an earlier mode left retained, and again each time its kind
+	   stops being the live one; a refused delete is offered again. A deleted
+	   topic owes a publish, so its Sent flag is released. *)
+	IF HasCooling THEN
+		IF bRangeActive THEN
+			IF NOT bDesiredTempCleared THEN
+				IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+						Payload := '',
+						Topic := CONCAT(sMQTTPublishTopic, '/DESIRED_TEMP'),
+						Qos := MQTT.QoS.ExactlyOnce,
+						MqttRetain := TRUE) THEN
+					bDesiredTempCleared := TRUE;
+					bDesiredTempSent := FALSE;
+				END_IF
+			END_IF
+		ELSE
+			IF NOT bLowCleared THEN
+				IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+						Payload := '',
+						Topic := CONCAT(sMQTTPublishTopic, '/DESIRED_TEMP_LOW'),
+						Qos := MQTT.QoS.ExactlyOnce,
+						MqttRetain := TRUE) THEN
+					bLowCleared := TRUE;
+					bLowSent := FALSE;
+				END_IF
+			END_IF
+			IF NOT bHighCleared THEN
+				IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+						Payload := '',
+						Topic := CONCAT(sMQTTPublishTopic, '/DESIRED_TEMP_HIGH'),
+						Qos := MQTT.QoS.ExactlyOnce,
+						MqttRetain := TRUE) THEN
+					bHighCleared := TRUE;
+					bHighSent := FALSE;
+				END_IF
+			END_IF
 		END_IF
 	END_IF
 END_IF</xhtml>
@@ -12120,17 +12581,35 @@ pMqttCallbackCollector^.put(instance:= THIS^); // register the FB agains the col
 	(* Done only once the config is settled - queued, or found unbuildable and
 	   logged. Until then this method is called again - by the self-wiring
 	   prologue every cycle, or by an explicit caller that repeats it. *)
-	bInitMqttDiscoveryDone := Device^.CreateClimateEntity(		
-		Id := id,
-		Name := name,
-		InitialDesiredTemperature := REAL_TO_INT(rDesiredTemp),
-		CurrentTemperatureTopic :=  CONCAT(sMQTTPublishTopic, '/TEMP'),
-		CurrentHumidityTopic := CONCAT(sMQTTPublishTopic, '/HUM'),
-		ModeCommandTopic := CONCAT(THIS^.sMQTTSubscribeTopic, '/MODE'),
-		ModeStateTopic := CONCAT(THIS^.sMQTTPublishTopic, '/MODE'),
-		TemperatureCommandTopic := CONCAT(THIS^.sMQTTSubscribeTopic, '/DESIRED_TEMP') ,
-		TemperatureStateTopic := CONCAT(THIS^.sMQTTPublishTopic, '/DESIRED_TEMP'),
-		TempStep := TempStep);
+	IF HasCooling THEN
+		bInitMqttDiscoveryDone := Device^.CreateClimateCoolEntity(		
+			Id := id,
+			Name := name,
+			InitialDesiredTemperature := REAL_TO_INT(rDesiredTemp),
+			CurrentTemperatureTopic :=  CONCAT(sMQTTPublishTopic, '/TEMP'),
+			CurrentHumidityTopic := CONCAT(sMQTTPublishTopic, '/HUM'),
+			ModeCommandTopic := CONCAT(THIS^.sMQTTSubscribeTopic, '/MODE'),
+			ModeStateTopic := CONCAT(THIS^.sMQTTPublishTopic, '/MODE'),
+			TemperatureCommandTopic := CONCAT(THIS^.sMQTTSubscribeTopic, '/DESIRED_TEMP') ,
+			TemperatureStateTopic := CONCAT(THIS^.sMQTTPublishTopic, '/DESIRED_TEMP'),
+			TemperatureLowCommandTopic := CONCAT(THIS^.sMQTTSubscribeTopic, '/DESIRED_TEMP_LOW'),
+			TemperatureLowStateTopic := CONCAT(THIS^.sMQTTPublishTopic, '/DESIRED_TEMP_LOW'),
+			TemperatureHighCommandTopic := CONCAT(THIS^.sMQTTSubscribeTopic, '/DESIRED_TEMP_HIGH'),
+			TemperatureHighStateTopic := CONCAT(THIS^.sMQTTPublishTopic, '/DESIRED_TEMP_HIGH'),
+			TempStep := TempStep);
+	ELSE
+		bInitMqttDiscoveryDone := Device^.CreateClimateEntity(		
+			Id := id,
+			Name := name,
+			InitialDesiredTemperature := REAL_TO_INT(rDesiredTemp),
+			CurrentTemperatureTopic :=  CONCAT(sMQTTPublishTopic, '/TEMP'),
+			CurrentHumidityTopic := CONCAT(sMQTTPublishTopic, '/HUM'),
+			ModeCommandTopic := CONCAT(THIS^.sMQTTSubscribeTopic, '/MODE'),
+			ModeStateTopic := CONCAT(THIS^.sMQTTPublishTopic, '/MODE'),
+			TemperatureCommandTopic := CONCAT(THIS^.sMQTTSubscribeTopic, '/DESIRED_TEMP') ,
+			TemperatureStateTopic := CONCAT(THIS^.sMQTTPublishTopic, '/DESIRED_TEMP'),
+			TempStep := TempStep);
+	END_IF
 END_IF		</xhtml>
                 </ST>
               </body>
@@ -12153,6 +12632,13 @@ END_IF		</xhtml>
                     </documentation>
                   </variable>
                 </inputVars>
+                <localVars>
+                  <variable name="rAsked">
+                    <type>
+                      <REAL />
+                    </type>
+                  </variable>
+                </localVars>
               </interface>
               <body>
                 <ST>
@@ -12171,18 +12657,69 @@ ELSIF CONCAT(sMQTTSubscribeTopic,'/DESIRED_TEMP') =  Data.TopicOut^ THEN
 	IF OSCAT_BASIC.IS_CC(str:= Data.PayloadString^,cmp:='0123456789.') THEN
 		 // temperature requested higher then max allowed temp; set to max allowed temp
 		 IF STRING_TO_REAL(Data.PayloadString^) &gt; THIS^.MaxAllowedTemp THEN
-			 THIS^.rDesiredTemp := THIS^.MaxAllowedTemp;		 
+			 IF THIS^.HasCooling AND THIS^.eHvacMode = E_HVAC_MODE.cool THEN
+				 THIS^.rDesiredCoolTemp := THIS^.MaxAllowedTemp;
+			 ELSE
+				 THIS^.rDesiredTemp := THIS^.MaxAllowedTemp;
+			 END_IF
 			THIS^.bDesiredTempSent := FALSE;
 		 // temperature requested lower then min allowed temp: set to min allowed temp
 		 ELSIF STRING_TO_REAL(Data.PayloadString^) &lt; THIS^.MinAllowedTemp THEN
-			 THIS^.rDesiredTemp := THIS^.MinAllowedTemp;			 
+			 IF THIS^.HasCooling AND THIS^.eHvacMode = E_HVAC_MODE.cool THEN
+				 THIS^.rDesiredCoolTemp := THIS^.MinAllowedTemp;
+			 ELSE
+				 THIS^.rDesiredTemp := THIS^.MinAllowedTemp;
+			 END_IF
 			THIS^.bDesiredTempSent := FALSE;
 		 ELSE
-			 THIS^.rDesiredTemp := STRING_TO_REAL(Data.PayloadString^);			 
+			 IF THIS^.HasCooling AND THIS^.eHvacMode = E_HVAC_MODE.cool THEN
+				 THIS^.rDesiredCoolTemp := STRING_TO_REAL(Data.PayloadString^);
+			 ELSE
+				 THIS^.rDesiredTemp := STRING_TO_REAL(Data.PayloadString^);
+			 END_IF
 			THIS^.bDesiredTempSent := FALSE;
 		 END_IF
 	END_IF
 	
+ELSIF THIS^.HasCooling AND CONCAT(sMQTTSubscribeTopic,'/DESIRED_TEMP_LOW') = Data.TopicOut^ THEN
+	PublishReceived := TRUE;
+	(* The low end of the range is the heating setpoint - the same number heat
+	   mode uses - so there is one value, not three. Clamped like the single
+	   setpoint, and never above the high end, so the range stays ordered; the
+	   body publishes the value it kept back to Home Assistant. *)
+	IF OSCAT_BASIC.IS_CC(str:= Data.PayloadString^, cmp:='0123456789.') THEN
+		rAsked := STRING_TO_REAL(Data.PayloadString^);
+		IF rAsked &lt; THIS^.MinAllowedTemp THEN
+			rAsked := THIS^.MinAllowedTemp;
+		END_IF
+		IF rAsked &gt; THIS^.MaxAllowedTemp THEN
+			rAsked := THIS^.MaxAllowedTemp;
+		END_IF
+		IF rAsked &gt; THIS^.rDesiredCoolTemp THEN
+			rAsked := THIS^.rDesiredCoolTemp;
+		END_IF
+		THIS^.rDesiredTemp := rAsked;
+		THIS^.bLowSent := FALSE;
+	END_IF
+
+ELSIF THIS^.HasCooling AND CONCAT(sMQTTSubscribeTopic,'/DESIRED_TEMP_HIGH') = Data.TopicOut^ THEN
+	PublishReceived := TRUE;
+	(* The high end of the range is the cooling setpoint, never below the low end. *)
+	IF OSCAT_BASIC.IS_CC(str:= Data.PayloadString^, cmp:='0123456789.') THEN
+		rAsked := STRING_TO_REAL(Data.PayloadString^);
+		IF rAsked &lt; THIS^.MinAllowedTemp THEN
+			rAsked := THIS^.MinAllowedTemp;
+		END_IF
+		IF rAsked &gt; THIS^.MaxAllowedTemp THEN
+			rAsked := THIS^.MaxAllowedTemp;
+		END_IF
+		IF rAsked &lt; THIS^.rDesiredTemp THEN
+			rAsked := THIS^.rDesiredTemp;
+		END_IF
+		THIS^.rDesiredCoolTemp := rAsked;
+		THIS^.bHighSent := FALSE;
+	END_IF
+
 ELSIF CONCAT(sMQTTSubscribeTopic,'/MODE') =  Data.TopicOut^ THEN
 	//mark the interface call from the collector as done
 	PublishReceived := TRUE;
@@ -12195,6 +12732,12 @@ ELSIF CONCAT(sMQTTSubscribeTopic,'/MODE') =  Data.TopicOut^ THEN
 		THIS^.bModeSent := FALSE;
 	ELSIF CommonTypesAndFunctions.StrEquals(str1:= Data.PayloadString, str2:= ADR('heat')) THEN
 		THIS^.eHvacMode := E_HVAC_MODE.heat;		
+		THIS^.bModeSent := FALSE;
+	ELSIF THIS^.HasCooling AND CommonTypesAndFunctions.StrEquals(str1:= Data.PayloadString, str2:= ADR('cool')) THEN
+		THIS^.eHvacMode := E_HVAC_MODE.cool;
+		THIS^.bModeSent := FALSE;
+	ELSIF THIS^.HasCooling AND CommonTypesAndFunctions.StrEquals(str1:= Data.PayloadString, str2:= ADR('heat_cool')) THEN
+		THIS^.eHvacMode := E_HVAC_MODE.heat_cool;
 		THIS^.bModeSent := FALSE;
 	END_IF;
 END_IF </xhtml>
@@ -13753,6 +14296,16 @@ THIS^.pMqttPublishQueue := pMqttPublishQueue; </xhtml>
               <type>
                 <BOOL />
               </type>
+            </variable>
+            <variable name="stMqttDiscMsgClimateCool">
+              <type>
+                <derived name="MQTT_DISCOVERY_CLIMATE_COOL" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The cooling thermostat's config struct, reused across announcements like
+	   the others. Its own struct, so that MQTT_DISCOVERY_CLIMATE and every config
+	   built from it stay exactly as they are. </xhtml>
+              </documentation>
             </variable>
           </localVars>
           <addData>
@@ -16869,6 +17422,166 @@ IF NOT bLogQueued THEN
 		StateTopic := CONCAT(THIS^.MqttDiagnosticTopic, '/Log'));
 END_IF
 AnnounceDeviceEntities := bAvailabilityQueued AND bLogQueued;
+</xhtml>
+                </ST>
+              </body>
+              <addData />
+            </Method>
+          </data>
+          <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
+            <Method name="CreateClimateCoolEntity" ObjectId="69a9d2e8-f9f8-4ed3-84c4-37a1b68c5681">
+              <interface>
+                <returnType>
+                  <BOOL />
+                </returnType>
+                <inputVars>
+                  <variable name="Name">
+                    <type>
+                      <string />
+                    </type>
+                    <documentation>
+                      <xhtml xmlns="http://www.w3.org/1999/xhtml"> default</xhtml>
+                    </documentation>
+                  </variable>
+                  <variable name="Id">
+                    <type>
+                      <string />
+                    </type>
+                  </variable>
+                  <variable name="InitialDesiredTemperature">
+                    <type>
+                      <INT />
+                    </type>
+                    <documentation>
+                      <xhtml xmlns="http://www.w3.org/1999/xhtml"> entity specific</xhtml>
+                    </documentation>
+                  </variable>
+                  <variable name="CurrentTemperatureTopic">
+                    <type>
+                      <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+                    </type>
+                  </variable>
+                  <variable name="CurrentHumidityTopic">
+                    <type>
+                      <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+                    </type>
+                  </variable>
+                  <variable name="ModeCommandTopic">
+                    <type>
+                      <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+                    </type>
+                  </variable>
+                  <variable name="ModeStateTopic">
+                    <type>
+                      <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+                    </type>
+                  </variable>
+                  <variable name="TemperatureCommandTopic">
+                    <type>
+                      <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+                    </type>
+                  </variable>
+                  <variable name="TemperatureStateTopic">
+                    <type>
+                      <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+                    </type>
+                  </variable>
+                  <variable name="TemperatureLowCommandTopic">
+                    <type>
+                      <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+                    </type>
+                    <documentation>
+                      <xhtml xmlns="http://www.w3.org/1999/xhtml"> Low end of the heat_cool range: command and state topics.</xhtml>
+                    </documentation>
+                  </variable>
+                  <variable name="TemperatureLowStateTopic">
+                    <type>
+                      <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+                    </type>
+                  </variable>
+                  <variable name="TemperatureHighCommandTopic">
+                    <type>
+                      <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+                    </type>
+                    <documentation>
+                      <xhtml xmlns="http://www.w3.org/1999/xhtml"> High end of the heat_cool range: command and state topics.</xhtml>
+                    </documentation>
+                  </variable>
+                  <variable name="TemperatureHighStateTopic">
+                    <type>
+                      <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+                    </type>
+                  </variable>
+                  <variable name="TempStep">
+                    <type>
+                      <REAL />
+                    </type>
+                  </variable>
+                </inputVars>
+                <localVars>
+                  <variable name="EntityId">
+                    <type>
+                      <string length="25" />
+                    </type>
+                    <initialValue>
+                      <simpleValue value="'climate'" />
+                    </initialValue>
+                  </variable>
+                </localVars>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> Announces a climate entity that can cool as well as heat: modes auto, off,
+ heat, cool and heat_cool, and a target range for heat_cool. TRUE once the
+ config is settled, as for every Create*Entity.</xhtml>
+                </documentation>
+              </interface>
+              <body>
+                <ST>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml">(* Name, id, availability and device are identical for every entity type, so
+   they are filled once through the shared base struct.
+
+   Every field below is set on every call, none of them under a condition, so
+   nothing one announcement sets can carry over into the next through the
+   reused struct. *)
+THIS^.FillCommonFields(
+	pBase := ADR(stMqttDiscMsgClimateCool),
+	EntityId := EntityId,
+	Name := name,
+	Id := Id);
+
+// Entity related: Specific
+stMqttDiscMsgClimateCool.init.Integer := InitialDesiredTemperature;
+stMqttDiscMsgClimateCool.curr_temp_t.CharString := CurrentTemperatureTopic;
+stMqttDiscMsgClimateCool.curr_hum_t.CharString := CurrentHumidityTopic;
+(* Exact and lowercase. Home Assistant's HVACMode has seven members, heat_cool
+   among them, and the MQTT climate platform validates this list as a plain
+   list with no membership check - so heat_cool is accepted, and equally a typo
+   here would not be rejected, only become a mode nothing can select. Offering
+   heat_cool together with heat or cool is what makes Home Assistant handle
+   the range and single setpoints by mode. *)
+stMqttDiscMsgClimateCool.modes[1].CharString := 'auto';
+stMqttDiscMsgClimateCool.modes[2].CharString := 'off';
+stMqttDiscMsgClimateCool.modes[3].CharString := 'heat';
+stMqttDiscMsgClimateCool.modes[4].CharString := 'cool';
+stMqttDiscMsgClimateCool.modes[5].CharString := 'heat_cool';
+stMqttDiscMsgClimateCool.mode_cmd_t.CharString := ModeCommandTopic;
+stMqttDiscMsgClimateCool.mode_stat_t.CharString := ModeStateTopic;
+stMqttDiscMsgClimateCool.temp_cmd_t.CharString := TemperatureCommandTopic;
+stMqttDiscMsgClimateCool.temp_stat_t.CharString := TemperatureStateTopic;
+(* These four are what give the entity a target RANGE. Home Assistant decides
+   that from their presence in the config, once, at setup - not from the
+   current mode. The mode then decides which pair is live. *)
+stMqttDiscMsgClimateCool.temp_lo_cmd_t.CharString := TemperatureLowCommandTopic;
+stMqttDiscMsgClimateCool.temp_lo_stat_t.CharString := TemperatureLowStateTopic;
+stMqttDiscMsgClimateCool.temp_hi_cmd_t.CharString := TemperatureHighCommandTopic;
+stMqttDiscMsgClimateCool.temp_hi_stat_t.CharString := TemperatureHighStateTopic;
+stMqttDiscMsgClimateCool.temp_step.Number := TempStep;
+stMqttDiscMsgClimateCool.opt.Boolean := FALSE;
+
+CreateClimateCoolEntity := THIS^.PublishEntityConfig(
+	pStruct := ADR(stMqttDiscMsgClimateCool),
+	StructSize := SIZEOF(stMqttDiscMsgClimateCool),
+	EntityId := EntityId,
+	Id := Id);
 </xhtml>
                 </ST>
               </body>
@@ -29563,7 +30276,7 @@ keep sweeping stSettings or go and look at the wiring.</xhtml>
               <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                 <Attributes>
                   <Attribute Name="qualified_only" Value="" />
-                  <Attribute Name="checksumnoinit_override" Value="165863517" />
+                  <Attribute Name="checksumnoinit_override" Value="2682105156" />
                   <Attribute Name="init_related_code" Value="e2545669-e23e-45fa-90bb-dcdbc35c83a4" />
                 </Attributes>
               </data>
@@ -34363,6 +35076,7 @@ keep sweeping settings or go and look at the wiring.</xhtml>
             <Object Name="CreateTextEntity" ObjectId="836e5856-41a3-4473-ac6c-711d8d500045" />
             <Object Name="SetDeviceIdentity" ObjectId="e1c42785-dcda-403d-8feb-6dec19e88623" />
             <Object Name="AnnounceDeviceEntities" ObjectId="c27aeaff-c364-4fe2-809c-d71a1d378980" />
+            <Object Name="CreateClimateCoolEntity" ObjectId="69a9d2e8-f9f8-4ed3-84c4-37a1b68c5681" />
           </Object>
           <Object Name="FB_PLC_MQTT_DISCOVERY_DEVICE" ObjectId="293181e9-7da9-47da-a441-3d6d4f05045c">
             <Object Name="FB_init" ObjectId="0f05dfeb-28e6-4f3a-a8d1-4516d94b21ba" />
@@ -34373,6 +35087,7 @@ keep sweeping settings or go and look at the wiring.</xhtml>
             <Object Name="MQTT_DISCOVERY_BINARY_SENSOR" ObjectId="0d67ec78-e6b4-4f26-bf2b-43df555b3155" />
             <Object Name="MQTT_DISCOVERY_BINARY_SENSOR_ENT_CAT" ObjectId="f38d0a11-6fb0-4437-9129-1a2ced814d4b" />
             <Object Name="MQTT_DISCOVERY_CLIMATE" ObjectId="aa8004f4-139d-44a5-86eb-d18891b8fa63" />
+            <Object Name="MQTT_DISCOVERY_CLIMATE_COOL" ObjectId="3b6b276c-46eb-4801-be18-26cbb73ae020" />
             <Object Name="MQTT_DISCOVERY_COVER" ObjectId="dd6c0c75-adf8-471d-911e-f12786d0e736" />
             <Object Name="MQTT_DISCOVERY_DEVICE" ObjectId="3f9d4e0f-5e86-4c8e-80eb-9132715b6b97" />
             <Object Name="MQTT_DISCOVERY_EVENT" ObjectId="9abbeaa5-90b2-4989-a3c0-9f9049a57374" />
