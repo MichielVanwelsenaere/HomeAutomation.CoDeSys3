@@ -10979,6 +10979,21 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
  is shorter than the time the valves take to close.</xhtml>
               </documentation>
             </variable>
+            <variable name="PUMP_FLOW_REQUIRED">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE while the heat source this manifold feeds still needs a path for its
+ water, including after it has been told to stop. Wire it to the heat
+ pump's FLOW_REQUIRED output. It holds the same circuits as
+ PUMP_MIN_ONTIME_ACTIVE - the ones that were last flowing - for as long as
+ either is set. A heat pump's FLOW_REQUIRED is TRUE for every run, so a
+ heat pump that serves several manifolds needs it gated per manifold.
+
+ Optional: FALSE leaves the hold to PUMP_MIN_ONTIME_ACTIVE alone.</xhtml>
+              </documentation>
+            </variable>
           </inputVars>
           <outputVars>
             <variable name="VALVE">
@@ -11125,13 +11140,17 @@ END_FOR
 // the pump keeps a path. This is requirement 2.3 in PRG_HVAC.HVAC_RUN, written down
 // when this chain was designed and not implemented until now.
 //
+// PUMP_FLOW_REQUIRED holds the same circuits for a heat source that runs its own
+// pump and keeps moving water after it is told to stop - a heat pump's
+// FLOW_REQUIRED. A minimum on-time does not cover that: it is measured from the
+// start, so after a long run it has already expired when the request drops.
+//
 // The hold cannot latch on. It re-opens valves, but bHeatRequest stays FALSE, so
 // this block never re-requests the pump: the pump's minimum on-time expires,
-// PUMP_MIN_ONTIME_ACTIVE clears and the valves close. Building bHeatRequest from
-// VALVE[] instead would close that loop and hold the pump on for ever. That used to
-// be an identity - every VALVE[iI] was THERMOSTAT[iI], so the two ORs were the same
-// value, and a comment here said so - and it is not an identity any more. Do not
-// simplify it back.
+// or the heat source's flow hold runs out, PUMP_MIN_ONTIME_ACTIVE and
+// PUMP_FLOW_REQUIRED clear, and the valves close. Building bHeatRequest from
+// VALVE[] instead would close that loop and hold the pump on for ever, so do
+// not build it from VALVE[].
 IF bHeatRequest THEN
 	FOR iI := 1 TO ciValveCount DO
 		VALVE[iI] := THERMOSTAT[iI];
@@ -11139,10 +11158,10 @@ IF bHeatRequest THEN
 	END_FOR
 ELSE
 	// No circuit is asking for heat: the valves are shut unless the pump is still
-	// running out its minimum on-time, in which case the ones that were flowing
-	// stay open until it stops.
+	// running out its minimum on-time, or the heat source still needs a flow path,
+	// in which case the ones that were flowing stay open until neither does.
 	FOR iI := 1 TO ciValveCount DO
-		VALVE[iI] := PUMP_MIN_ONTIME_ACTIVE AND abValveHeld[iI];
+		VALVE[iI] := (PUMP_MIN_ONTIME_ACTIVE OR PUMP_FLOW_REQUIRED) AND abValveHeld[iI];
 	END_FOR
 END_IF
 
@@ -11357,6 +11376,642 @@ code. You can evaluate the return value.</xhtml>
           </data>
           <data name="http://www.3s-software.com/plcopenxml/objectid" handleUnknown="discard">
             <ObjectId>829507b2-2159-4176-b8ee-400f341c61aa</ObjectId>
+          </data>
+        </addData>
+      </pou>
+      <pou name="FB_HVAC_HEATPUMP_MQTT" pouType="functionBlock">
+        <interface>
+          <outputVars>
+            <variable name="HEAT_REQUEST">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Run the unit, heating. Follows the actuator in the committed direction:
+	   it holds for the minimum on-time, and never moves to COOL_REQUEST while
+	   the unit runs.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="COOL_REQUEST">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Run the unit, cooling. Follows the actuator in the committed direction:
+	   it holds for the minimum on-time, and never moves to HEAT_REQUEST while
+	   the unit runs.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="MODE">
+              <type>
+                <derived name="E_HVAC_MODE" />
+              </type>
+              <initialValue>
+                <simpleValue value="E_HVAC_MODE.heat" />
+              </initialValue>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The committed direction - heat or cool, never off or auto. It changes only
+	   while the unit is off and FLOW_REQUIRED has fallen, and a request in the
+	   new direction waits tModeChangeLockout after it, so a mode contact
+	   driven from it never switches under a running unit. It is heat after a
+	   PLC start or download, until a cooling demand commits cool.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="MIN_ONTIME_ACTIVE">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE while the unit runs and its demand has been up for less than
+	   tMinOntime, or has gone - the same signal FB_HVAC_PUMP_MQTT has. A start
+	   delayed by tMinOfftime shortens it, and it is never TRUE while the unit
+	   is off. FLOW_REQUIRED covers it: wire that to a manifold, not this.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="CONFLICT">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Heat and cooling are wanted at once - the raw state, not debounced. No
+	   run starts. A run in progress rides out a conflict shorter than
+	   ctConflictDebounce, and ends after a longer one as on any loss of demand,
+	   after its minimum on-time. MODE stays where it is.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="SETTLING">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Waiting out tModeChangeLockout after MODE changed, or after a PLC start
+	   or download. No run starts while it is set. MODE is heat after a start,
+	   so a first cooling run waits for the lockout after COOL_IN commits cool.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="FLOW_REQUIRED">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE for the whole run and for tFlowHoldAfterStop after it. Wire it to
+	   the manifold's PUMP_FLOW_REQUIRED. It is TRUE for every run, so give
+	   each manifold its own heat pump, or gate it per manifold: a manifold with
+	   no demand of its own would reopen its held circuits.</xhtml>
+              </documentation>
+            </variable>
+          </outputVars>
+          <localVars>
+            <variable name="sInstancePath">
+              <type>
+                <string length="GVL_MQTT.MQTT_TOPIC_LEN" />
+              </type>
+              <addData>
+                <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
+                  <Attributes>
+                    <Attribute Name="noinit" />
+                    <Attribute Name="instance-path" Value="" />
+                  </Attributes>
+                </data>
+              </addData>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Reflection: object's full instance name</xhtml>
+              </documentation>
+            </variable>
+            <variable name="fbActuator">
+              <type>
+                <derived name="OSCAT_BUILDING.ACTUATOR_PUMP" />
+              </type>
+            </variable>
+            <variable name="fbMinOntimeTimer">
+              <type>
+                <derived name="TON" />
+              </type>
+            </variable>
+            <variable name="fbModeSettle">
+              <type>
+                <derived name="TON" />
+              </type>
+            </variable>
+            <variable name="fbFlowHold">
+              <type>
+                <derived name="TOF" />
+              </type>
+            </variable>
+            <variable name="fbConflictDebounce">
+              <type>
+                <derived name="TON" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> How long CONFLICT has lasted, for a running unit.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="tMinOntime">
+              <type>
+                <TIME />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Minimum on-time of the unit. Set by FB_init.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="tMinOfftime">
+              <type>
+                <TIME />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Minimum off-time of the unit. Set by FB_init.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="tModeChangeLockout">
+              <type>
+                <TIME />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> How long no run starts after MODE changes, and after a PLC start. A
+	   reversible heat pump has to turn its cycle around. Set by FB_init.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="tFlowHoldAfterStop">
+              <type>
+                <TIME />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> How long a flow path is kept open after the unit is told to stop. A heat
+	   pump does not stop when the contact opens - it runs its cycle out - and
+	   the water it is still moving has to have somewhere to go. Set by FB_init.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="udiRuntime">
+              <type>
+                <UDINT />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Maintained by the OSCAT actuator.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="udiCycles">
+              <type>
+                <UDINT />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Maintained by the OSCAT actuator.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bDemand">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Demand in the committed direction, as handed to the actuator.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bRunning">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The actuator's output: the unit is asked to run.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="eModeCmd">
+              <type>
+                <derived name="E_HVAC_MODE" />
+              </type>
+              <initialValue>
+                <simpleValue value="E_HVAC_MODE.heat" />
+              </initialValue>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The committed direction.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="ePrevModeCmd">
+              <type>
+                <derived name="E_HVAC_MODE" />
+              </type>
+              <initialValue>
+                <simpleValue value="E_HVAC_MODE.heat" />
+              </initialValue>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Last cycle's eModeCmd, for the lockout.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bRequest">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> HEAT_REQUEST OR COOL_REQUEST: what the state topic publishes.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bPreviousState">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The state topic as last taken by the publish queue.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bStateSent">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> FALSE until the state topic has been taken once since start.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="ePreviousMode">
+              <type>
+                <derived name="E_HVAC_MODE" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> The MODE topic as last taken by the publish queue.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="bModeSent">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> FALSE until the MODE topic has been taken once since start.</xhtml>
+              </documentation>
+            </variable>
+          </localVars>
+          <localVars constant="true">
+            <variable name="ctConflictDebounce">
+              <type>
+                <TIME />
+              </type>
+              <initialValue>
+                <simpleValue value="TIME#1m0s0ms" />
+              </initialValue>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> How long a conflict must last before it stops a running unit. A shorter
+	   one - one zone handing over to another a moment late - is ridden out.
+	   A conflict never starts a run, however short.</xhtml>
+              </documentation>
+            </variable>
+          </localVars>
+          <inputVars>
+            <variable name="HEAT_IN">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Heat wanted. On a manifold: the manifold's PUMP AND any zone asking for
+	   heat, so the valves have had their travel time first.</xhtml>
+              </documentation>
+            </variable>
+            <variable name="COOL_IN">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Cooling wanted, wired the same way from the zones' COOL. Leave it
+	   unwired on a heating-only system.</xhtml>
+              </documentation>
+            </variable>
+          </inputVars>
+          <addData>
+            <data name="http://www.3s-software.com/plcopenxml/pouinheritance" handleUnknown="implementation">
+              <Inheritance>
+                <Extends>FB_MQTT_BASE</Extends>
+              </Inheritance>
+            </data>
+            <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
+              <Attributes>
+                <Attribute Name="reflection" Value="" />
+              </Attributes>
+            </data>
+          </addData>
+        </interface>
+        <body>
+          <ST>
+            <xhtml xmlns="http://www.w3.org/1999/xhtml">(* --- self-wiring prologue ----------------------------------------------------
+   Makes the InitMqtt and InitMqttDiscovery* calls optional. Set FriendlyName at
+   the declaration site and this block wires itself from GVL_MQTT on its
+   first cyclic call, then announces itself to Home Assistant.
+
+   Deliberately in the body rather than in FB_init: it dereferences GVL members
+   and reads the reflection instance path, and doing that during initialisation
+   would rely on an ordering nothing enforces and the compiler cannot check.
+
+   InitMqttDiscovery is called every cycle until the discovery config is
+   settled, so a config that meets a full queue lane is offered again.
+
+   Dormant while FriendlyName is empty, so a caller can still wire the block
+   with explicit InitMqtt / InitMqttDiscovery calls.
+
+   A block wired this way MUST be called cyclically. An instance whose body never
+   runs is unwired and absent from Home Assistant, and nothing warns about that. *)
+IF FriendlyName &lt;&gt; '' THEN
+
+	IF NOT bInitMqttDone THEN
+		THIS^.InitMqtt(
+			MQTTPublishPrefix := ADR(GVL_MQTT.MqttPubHVACPrefix),
+			pMqttPublishQueue := ADR(GVL_MQTT.fbMqttPublishQueue));
+	END_IF
+
+	IF bInitMqttDone AND NOT bInitMqttDiscoveryDone THEN
+		THIS^.InitMqttDiscovery(
+			Device := ADR(GVL_MQTT.PLC_Device),
+			Name := FriendlyName);
+	END_IF
+
+END_IF
+
+(* Both directions wanted at once is a real state - one zone cooling while
+   another heats - and the answer is to start nothing rather than pick a winner
+   and flap the compressor. *)
+CONFLICT := HEAT_IN AND COOL_IN;
+
+(* A new direction is committed only while the unit is off AND its flow hold
+   has run out. bRunning and FLOW_REQUIRED still hold last cycle's values here.
+   So a direction change never cuts a run below its minimum on-time: the old
+   direction runs out its minimum on-time, the actuator really switches off, the circuits are held for
+   tFlowHoldAfterStop, and only then does MODE move. The new direction's request
+   then waits for tModeChangeLockout and for the actuator's tMinOfftime,
+   whichever ends later. *)
+IF NOT bRunning AND NOT FLOW_REQUIRED THEN
+	IF COOL_IN AND NOT HEAT_IN THEN
+		eModeCmd := E_HVAC_MODE.cool;
+	ELSIF HEAT_IN AND NOT COOL_IN THEN
+		eModeCmd := E_HVAC_MODE.heat;
+	END_IF
+END_IF
+
+(* IN is FALSE for the one cycle in which the committed direction differs from
+   last cycle's, which resets the timer, so Q cannot return for a full lockout.
+   After a PLC start the timer starts from zero too, so the first run waits for
+   the lockout as well - and for tMinOfftime, which the OSCAT actuator counts
+   from its first call. *)
+fbModeSettle(IN := (eModeCmd = ePrevModeCmd), PT := tModeChangeLockout);
+ePrevModeCmd := eModeCmd;
+
+MODE := eModeCmd;
+SETTLING := NOT fbModeSettle.Q;
+
+(* Demand in the committed direction only. The lockout, or a direction that is
+   wanted but not committed yet, starts no run and ends a run in progress the way
+   any loss of demand does: through the minimum on-time. A conflict starts no run
+   either, but a running unit rides out one shorter than ctConflictDebounce, so a
+   zone handover a cycle late does not stop it. bRunning is still last cycle's
+   value here. The debounce timer runs every cycle, outside any IF. *)
+fbConflictDebounce(IN := CONFLICT, PT := ctConflictDebounce);
+IF SETTLING OR (CONFLICT AND (NOT bRunning OR fbConflictDebounce.Q)) THEN
+	bDemand := FALSE;
+ELSIF eModeCmd = E_HVAC_MODE.cool THEN
+	bDemand := COOL_IN;
+ELSE
+	bDemand := HEAT_IN;
+END_IF
+
+(* Minimum on and off time, through the same OSCAT actuator the pump and the
+   burner use, so a heat pump short-cycles no more than they do. *)
+fbActuator(
+	IN := bDemand,
+	MANUAL := FALSE,
+	RST := FALSE,
+	MIN_ONTIME := tMinOntime,
+	MIN_OFFTIME := tMinOfftime,
+	RUN_EVERY := T#0S,
+	PUMP =&gt; bRunning,
+	RUNTIME := udiRuntime,
+	CYCLES := udiCycles);
+
+fbMinOntimeTimer(IN := bDemand, PT := tMinOntime);
+MIN_ONTIME_ACTIVE := NOT(fbMinOntimeTimer.Q) AND bRunning;
+
+(* The request follows the actuator, in the committed direction. The direction
+   cannot change while the actuator runs, so a request never moves from one
+   output to the other, and is never cut below its minimum on-time. *)
+HEAT_REQUEST := bRunning AND (eModeCmd = E_HVAC_MODE.heat);
+COOL_REQUEST := bRunning AND (eModeCmd = E_HVAC_MODE.cool);
+
+(* Keep a flow path open past the stop command.
+
+   The minimum on-time does NOT do this, which is easy to assume it does. OSCAT
+   switches off on `tx - last_change &gt;= min_ontime`, measured from when the unit
+   STARTED, so after a long run the request drops and the manifold shuts within
+   a cycle - and a heat pump that has just been told to stop is still running
+   its cycle out, with nowhere to put the water it is moving.
+
+   Keyed on the request, which is the unit's run command. It is TRUE for the
+   whole run and for the hold after it, so it subsumes MIN_ONTIME_ACTIVE, which
+   is TRUE only while the unit runs - wire this to a manifold instead of that.
+   The direction also waits for it to fall, so MODE never moves while the unit
+   is still moving water.
+
+   It cannot latch: the manifold builds its demand from THERMOSTAT[], never from
+   VALVE[], so the circuits this re-opens never ask for the unit again. *)
+fbFlowHold(IN := HEAT_REQUEST OR COOL_REQUEST, PT := tFlowHoldAfterStop);
+FLOW_REQUIRED := fbFlowHold.Q;
+
+(* Two retained topics, each with its own tracker and its own startup flag. A
+   tracker records what Home Assistant has been told, so it advances only when
+   the queue takes the message; a value the lane cannot take yet is offered
+   again next cycle, and one topic that is refused does not hold the other back.
+   Both values are computed in this block's own task, so they are published as
+   they stand, without a snapshot. *)
+bRequest := HEAT_REQUEST OR COOL_REQUEST;
+
+IF bInitMqttDone AND ((bPreviousState &lt;&gt; bRequest) OR NOT bStateSent) THEN
+	IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+			Payload := BOOL_TO_STRING(bRequest),
+			Topic := sMQTTPublishTopic,
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE) THEN
+		bPreviousState := bRequest;
+		bStateSent := TRUE;
+	END_IF
+END_IF
+
+IF bInitMqttDone AND ((ePreviousMode &lt;&gt; MODE) OR NOT bModeSent) THEN
+	IF pMqttPublishQueue^.AddMessageOn(Lane := GVL_MQTT.MQTT_LANE_HVAC,
+			Payload := TO_STRING(MODE),
+			Topic := CONCAT(sMQTTPublishTopic, '/MODE'),
+			Qos := MQTT.QoS.ExactlyOnce,
+			MqttRetain := TRUE) THEN
+		ePreviousMode := MODE;
+		bModeSent := TRUE;
+	END_IF
+END_IF
+</xhtml>
+          </ST>
+        </body>
+        <addData>
+          <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
+            <Method name="FB_init" ObjectId="f32c8a67-ac2a-4e10-9098-d81fb0a36a98">
+              <interface>
+                <returnType>
+                  <BOOL />
+                </returnType>
+                <inputVars>
+                  <variable name="bInitRetains">
+                    <type>
+                      <BOOL />
+                    </type>
+                    <documentation>
+                      <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE: the retain variables are initialized (reset warm / reset cold)</xhtml>
+                    </documentation>
+                  </variable>
+                  <variable name="bInCopyCode">
+                    <type>
+                      <BOOL />
+                    </type>
+                    <documentation>
+                      <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE: the instance will be copied to the copy code afterward (online change)</xhtml>
+                    </documentation>
+                  </variable>
+                  <variable name="tMinOntime">
+                    <type>
+                      <TIME />
+                    </type>
+                    <documentation>
+                      <xhtml xmlns="http://www.w3.org/1999/xhtml"> Minimum on-time of the unit, so it does not short-cycle.</xhtml>
+                    </documentation>
+                  </variable>
+                  <variable name="tMinOfftime">
+                    <type>
+                      <TIME />
+                    </type>
+                    <documentation>
+                      <xhtml xmlns="http://www.w3.org/1999/xhtml"> Minimum off-time of the unit, so it does not short-cycle.</xhtml>
+                    </documentation>
+                  </variable>
+                  <variable name="tModeChangeLockout">
+                    <type>
+                      <TIME />
+                    </type>
+                    <documentation>
+                      <xhtml xmlns="http://www.w3.org/1999/xhtml"> How long no run starts after MODE changes, and after a PLC start.</xhtml>
+                    </documentation>
+                  </variable>
+                  <variable name="tFlowHoldAfterStop">
+                    <type>
+                      <TIME />
+                    </type>
+                    <documentation>
+                      <xhtml xmlns="http://www.w3.org/1999/xhtml"> How long FLOW_REQUIRED stays TRUE after the request drops.</xhtml>
+                    </documentation>
+                  </variable>
+                </inputVars>
+              </interface>
+              <body>
+                <ST>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml">THIS^.tMinOntime := tMinOntime;
+THIS^.tMinOfftime := tMinOfftime;
+THIS^.tModeChangeLockout := tModeChangeLockout;
+THIS^.tFlowHoldAfterStop := tFlowHoldAfterStop;
+</xhtml>
+                </ST>
+              </body>
+              <addData />
+            </Method>
+          </data>
+          <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
+            <Method name="InitMqtt" ObjectId="9f898ed6-2eea-48cb-bfd6-0977dde2f3ef">
+              <interface>
+                <inputVars>
+                  <variable name="MQTTPublishPrefix">
+                    <type>
+                      <pointer>
+                        <baseType>
+                          <string />
+                        </baseType>
+                      </pointer>
+                    </type>
+                  </variable>
+                  <variable name="pMqttPublishQueue">
+                    <type>
+                      <pointer>
+                        <baseType>
+                          <derived name="FB_MQTT_PUBLISH_QUEUE" />
+                        </baseType>
+                      </pointer>
+                    </type>
+                  </variable>
+                </inputVars>
+              </interface>
+              <body>
+                <ST>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml">SUPER^._sInstancePath := THIS^.sInstancePath; // Due to reflection its location is important
+
+(*pass trough*)
+THIS^.pMqttPublishQueue := pMqttPublishQueue;
+THIS^.psMqttPublishTopicPrefix:=MQTTPublishPrefix;
+SUPER^.InitBaseMqtt();
+</xhtml>
+                </ST>
+              </body>
+              <addData />
+            </Method>
+          </data>
+          <data name="http://www.3s-software.com/plcopenxml/method" handleUnknown="implementation">
+            <Method name="InitMqttDiscovery" ObjectId="e99491fe-bf58-4a36-85ee-728a9c0e1be2">
+              <interface>
+                <inputVars>
+                  <variable name="Device">
+                    <type>
+                      <pointer>
+                        <baseType>
+                          <derived name="FB_PLC_MQTT_DISCOVERY_DEVICE" />
+                        </baseType>
+                      </pointer>
+                    </type>
+                  </variable>
+                  <variable name="Name">
+                    <type>
+                      <string length="255" />
+                    </type>
+                  </variable>
+                  <variable name="DeviceClass">
+                    <type>
+                      <string length="100" />
+                    </type>
+                    <initialValue>
+                      <simpleValue value="'running'" />
+                    </initialValue>
+                  </variable>
+                  <variable name="overruleId">
+                    <type>
+                      <string length="255" />
+                    </type>
+                    <initialValue>
+                      <simpleValue value="''" />
+                    </initialValue>
+                  </variable>
+                </inputVars>
+                <localVars>
+                  <variable name="id">
+                    <type>
+                      <string length="255" />
+                    </type>
+                  </variable>
+                </localVars>
+              </interface>
+              <body>
+                <ST>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml">IF bInitMqttDone AND NOT bInitMqttDiscoveryDone THEN
+	id := SUPER^.ResolveEntityId(overruleId);
+	(* Done only once the config is settled - queued, or found unbuildable and
+	   logged. Until then this method is called again - by the self-wiring
+	   prologue every cycle, or by an explicit caller that repeats it. *)
+	bInitMqttDiscoveryDone := Device^.CreateBinarySensorEntity(
+		Id := id,
+		Name := name,
+		StateTopic := THIS^.sMQTTPublishTopic,
+		PayloadOn := 'TRUE',
+		PayloadOff := 'FALSE',
+		DeviceClass := DeviceClass);
+END_IF
+</xhtml>
+                </ST>
+              </body>
+              <addData />
+            </Method>
+          </data>
+          <data name="http://www.3s-software.com/plcopenxml/objectid" handleUnknown="discard">
+            <ObjectId>e4ae3158-301d-4d32-93d2-ab250edf5f27</ObjectId>
           </data>
         </addData>
       </pou>
@@ -32494,6 +33149,41 @@ END_IF</xhtml>
                         <xhtml xmlns="http://www.w3.org/1999/xhtml"> Gas boiler</xhtml>
                       </documentation>
                     </variable>
+                    <variable name="fbHeatpump1">
+                      <type>
+                        <derived name="FB_HVAC_HEATPUMP_MQTT" />
+                      </type>
+                      <initialValue>
+                        <structValue>
+                          <value member="FriendlyName">
+                            <simpleValue value="'Heat pump'" />
+                          </value>
+                        </structValue>
+                      </initialValue>
+                      <addData>
+                        <data name="http://www.3s-software.com/plcopenxml/inputassignments" handleUnknown="implementation">
+                          <InputAssignments>
+                            <InputAssignment>
+                              <Value>TIME#10m0s0ms</Value>
+                            </InputAssignment>
+                            <InputAssignment>
+                              <Value>TIME#10m0s0ms</Value>
+                            </InputAssignment>
+                            <InputAssignment>
+                              <Value>TIME#4m0s0ms</Value>
+                            </InputAssignment>
+                            <InputAssignment>
+                              <Value>TIME#5m0s0ms</Value>
+                            </InputAssignment>
+                          </InputAssignments>
+                        </data>
+                      </addData>
+                      <documentation>
+                        <xhtml xmlns="http://www.w3.org/1999/xhtml"> Heat pump
+ Minimum on-time, minimum off-time, mode-change lockout, flow hold. A
+	   demonstration instance: none of its outputs drives anything on this bench. </xhtml>
+                      </documentation>
+                    </variable>
                     <variable name="bInitHvacDone">
                       <type>
                         <BOOL />
@@ -32619,7 +33309,14 @@ fbPump2(
 fbBurnerGas(
 	IN := fbPump2.HEAT_REQUEST OR fbPump1.HEAT_REQUEST,
 	//OUT =&gt; DO_013
-);</xhtml>
+);
+
+// Heat pump, on the floor heating thermostat. A demonstration instance: it is not
+// a second heat source for the circuits above, and none of its outputs is wired.
+// fbThermostat1 does not set HasCooling, so COOL_IN stays FALSE here. A heat pump
+// on a manifold also feeds FLOW_REQUIRED to the manifold's PUMP_FLOW_REQUIRED -
+// see docs/FunctionBlocks/FB_HVAC_HEATPUMP_MQTT.md.
+fbHeatpump1(HEAT_IN := fbThermostat1.OUT, COOL_IN := fbThermostat1.COOL);</xhtml>
                       </ST>
                     </body>
                     <addData>
@@ -35010,6 +35707,11 @@ keep sweeping settings or go and look at the wiring.</xhtml>
             <Object Name="InitMqtt" ObjectId="0c779ba0-11fc-443d-b9d1-79ca0baf871a" />
             <Object Name="InitMqttDiscovery" ObjectId="917953bc-30d7-43f7-8a60-da3aff81b6b3" />
             <Object Name="FB_init" ObjectId="f32da1ae-1285-4e8e-8817-920bfa2b2319" />
+          </Object>
+          <Object Name="FB_HVAC_HEATPUMP_MQTT" ObjectId="e4ae3158-301d-4d32-93d2-ab250edf5f27">
+            <Object Name="FB_init" ObjectId="f32c8a67-ac2a-4e10-9098-d81fb0a36a98" />
+            <Object Name="InitMqtt" ObjectId="9f898ed6-2eea-48cb-bfd6-0977dde2f3ef" />
+            <Object Name="InitMqttDiscovery" ObjectId="e99491fe-bf58-4a36-85ee-728a9c0e1be2" />
           </Object>
           <Object Name="FB_HVAC_PUMP_MQTT" ObjectId="39be2d00-f00d-472a-b1e9-77ed044d01e5">
             <Object Name="InitMqtt" ObjectId="4a8f823b-d434-4a6c-9e83-9d5e0ff88ba4" />

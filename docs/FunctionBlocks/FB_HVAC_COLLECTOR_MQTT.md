@@ -16,6 +16,7 @@ Designed to control multiple valves that share the same pump. Valves can be cont
                                   ├────────────────────────────────┤
 ARRAY [1..ciValveCount] OF BOOL ──┤ THERMOSTAT               VALVE ├── ARRAY [1..ciValveCount] OF BOOL
                            BOOL ──┤ PUMP_MIN_ONTIME_ACTIVE    PUMP ├── BOOL
+                           BOOL ──┤ PUMP_FLOW_REQUIRED             │
                                   └────────────────────────────────┘
 ```
 
@@ -26,7 +27,8 @@ ARRAY [1..ciValveCount] OF BOOL ──┤ THERMOSTAT               VALVE ├─�
 | Pin | Type | Default | Description |
 |:--|:--|:--|:--|
 | `THERMOSTAT` | ARRAY [1..ciValveCount] OF BOOL |  | Heat demand, one element per manifold circuit. When high the valve should be opened and flow provided by the pump. |
-| `PUMP_MIN_ONTIME_ACTIVE` | BOOL |  | Wire to the pump's `MIN_ONTIME_ACTIVE`. While it is high the circuits that were last flowing are held open, so the pump is never left turning against a shut manifold. Optional: left unwired it reads FALSE and the block behaves as it did before. |
+| `PUMP_MIN_ONTIME_ACTIVE` | BOOL |  | Wire to the pump's `MIN_ONTIME_ACTIVE`. While it is high the circuits that were last flowing are held open, so the pump is never left turning against a shut manifold. Optional: left unwired it reads FALSE, and with `PUMP_FLOW_REQUIRED` unwired too the valves close the moment demand ends. |
+| `PUMP_FLOW_REQUIRED` | BOOL |  | Wire to a heat pump's `FLOW_REQUIRED`. While it is high the circuits that were last flowing are held open, exactly as for `PUMP_MIN_ONTIME_ACTIVE`, so a heat source that runs on after it is told to stop keeps a path for its water. A heat pump's `FLOW_REQUIRED` is TRUE for every run, so one heat pump serving several manifolds needs it gated per manifold. Optional: left unwired it reads FALSE. |
 
 **Outputs**
 
@@ -134,8 +136,7 @@ Three things worth knowing about the hold:
 - **It cannot latch the pump on.** The hold re-opens valves, but `PUMP` is built
   from `THERMOSTAT`, not from `VALVE`, so the block never re-requests the pump: the
   minimum on-time expires, the input clears, the valves close. Rebuilding `PUMP`
-  from `VALVE[]` would close that loop and hold the pump on for ever. That used to
-  be an identity and is not one any more.
+  from `VALVE[]` would close that loop and hold the pump on for ever.
 - **It holds the circuits that were flowing**, not an arbitrary one, so the water
   keeps going where it was already going.
 - **It publishes.** A held valve reports `TRUE` on MQTT for as long as it is held,
@@ -145,6 +146,33 @@ If you leave it unwired, keep the pump's `MIN_ONTIME` shorter than the time the
 valves take to close, and be aware that nothing checks it for you. On real hardware
 the robust answer is both: wire the interlock **and** fit a differential bypass on
 the manifold.
+
+### **A heat source that runs on — wire `PUMP_FLOW_REQUIRED`**
+
+Some heat sources run their own pump and keep moving water after they are told to
+stop - a heat pump runs its cycle out. On a manifold with no circulation pump of its
+own, the minimum on-time hold above does not cover that: it is measured from when the
+unit started, so after a long run it has expired by the time the request drops.
+
+`PUMP_FLOW_REQUIRED` holds the same circuits for as long as it is set, and
+`FB_HVAC_HEATPUMP_MQTT.FLOW_REQUIRED` is the signal to wire to it:
+
+```ST
+fbManifold.PUMP_FLOW_REQUIRED := fbHeatpump1.FLOW_REQUIRED;
+fbManifold();
+```
+
+The hold is `PUMP_MIN_ONTIME_ACTIVE OR PUMP_FLOW_REQUIRED`, over the circuits that
+were last flowing, and the reasoning above applies equally: it re-opens valves but
+never raises `PUMP`, so it cannot latch the heat source on.
+`FB_HVAC_HEATPUMP_MQTT.FLOW_REQUIRED` covers its own `MIN_ONTIME_ACTIVE`, so
+`PUMP_MIN_ONTIME_ACTIVE` stays unwired on that manifold.
+
+`FLOW_REQUIRED` is TRUE for every run of the heat pump, not only the runs this
+manifold asked for. Give each manifold its own heat pump, or gate the signal per
+manifold with whether that manifold took part in the run: a manifold with no demand
+of its own would otherwise reopen the circuits it last held. See
+[FB_HVAC_HEATPUMP_MQTT](./FB_HVAC_HEATPUMP_MQTT.md) for the full wiring.
 
 ### **MQTT publish behavior**
 

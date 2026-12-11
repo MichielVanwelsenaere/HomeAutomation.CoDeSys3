@@ -116,6 +116,7 @@ Control your HVAC setup, more detail in the [HVAC getting started guide](./docs/
 - [FB_HVAC_COLLECTOR_MQTT](./docs/FunctionBlocks/FB_HVAC_COLLECTOR_MQTT.md)
 - [FB_HVAC_PUMP_MQTT](./docs/FunctionBlocks/FB_HVAC_PUMP_MQTT.md)
 - [FB_HVAC_BURNER_MQTT](./docs/FunctionBlocks/FB_HVAC_BURNER_MQTT.md)
+- [FB_HVAC_HEATPUMP_MQTT](./docs/FunctionBlocks/FB_HVAC_HEATPUMP_MQTT.md)
 
 # Additional functionality
 
