@@ -1,7 +1,7 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <project xmlns="http://www.plcopen.org/xml/tc6_0200">
-  <fileHeader companyName="" productName="CODESYS" productVersion="CODESYS V3.5 SP21 Patch 3" creationDateTime="2026-12-11T08:01:53.2219626" />
-  <contentHeader name="HomeAutomation.project" modificationDateTime="2026-12-11T07:58:58.9860413">
+  <fileHeader companyName="" productName="CODESYS" productVersion="CODESYS V3.5 SP21 Patch 3" creationDateTime="2026-12-11T16:24:22.5264936" />
+  <contentHeader name="HomeAutomation.project" modificationDateTime="2026-12-11T16:15:31.2964596">
     <coordinateInfo>
       <fbd>
         <scaling x="1" y="1" />
@@ -2403,8 +2403,8 @@ block should not cost the others.</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -2770,8 +2770,8 @@ SUPER^.InitBaseMqtt();
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -3374,8 +3374,8 @@ END_IF
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -4050,8 +4050,8 @@ END_IF</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -4387,8 +4387,8 @@ END_IF		</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -5004,8 +5004,8 @@ SUPER^.InitBaseMqtt();</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -5765,8 +5765,8 @@ END_IF</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -6490,8 +6490,8 @@ END_IF</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -7215,8 +7215,8 @@ THIS^.T_UD := T_UD;
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -8105,8 +8105,8 @@ pMqttCallbackCollector^.put(instance := THIS^); // register the FB against the c
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -8813,8 +8813,8 @@ END_IF</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -9316,8 +9316,8 @@ fbDaliSendFadeRate.bFadeRate := FadeRate;</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -10585,8 +10585,8 @@ F_JSON_RENAME_KEY := TRUE;</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -11020,8 +11020,8 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -11469,8 +11469,8 @@ code. You can evaluate the return value.</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -12047,8 +12047,8 @@ END_IF
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -12390,8 +12390,8 @@ THIS^.MIN_OFFTIME := MIN_OFFTIME;</xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -14742,8 +14742,8 @@ THIS^.pMqttPublishQueue := pMqttPublishQueue; </xhtml>
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -19845,8 +19845,8 @@ bInitialised := TRUE;
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -20992,8 +20992,8 @@ GetCommissioning := TRUE;
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -24850,8 +24850,8 @@ END_IF
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -25484,8 +25484,8 @@ GetCommissioning := FALSE;
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -26483,8 +26483,8 @@ GetCommissioning := FALSE;
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -27662,8 +27662,8 @@ GetCommissioning := FALSE;
               <addData>
                 <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                   <Attributes>
-                    <Attribute Name="noinit" />
                     <Attribute Name="instance-path" Value="" />
+                    <Attribute Name="noinit" />
                   </Attributes>
                 </data>
               </addData>
@@ -30931,8 +30931,6 @@ keep sweeping stSettings or go and look at the wiring.</xhtml>
               <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
                 <Attributes>
                   <Attribute Name="qualified_only" Value="" />
-                  <Attribute Name="checksumnoinit_override" Value="2682105156" />
-                  <Attribute Name="init_related_code" Value="e2545669-e23e-45fa-90bb-dcdbc35c83a4" />
                 </Attributes>
               </data>
               <data name="http://www.3s-software.com/plcopenxml/objectid" handleUnknown="discard">
@@ -34219,12 +34217,12 @@ END_IF
                 <Library Name="#SysCom" Namespace="SysCom" HideWhenReferencedAsDependency="false" PublishSymbolsInContainer="false" SystemLibrary="false" LinkAllContent="false" DefaultResolution="SysCom, * (System)" />
                 <Library Name="#SysSocket Implementation" Namespace="SysSocket_Implementation" HideWhenReferencedAsDependency="false" PublishSymbolsInContainer="false" SystemLibrary="false" LinkAllContent="false" DefaultResolution="SysSocket Implementation, * (System)" />
                 <Library Name="#CDS_MemMan" Namespace="CMM" HideWhenReferencedAsDependency="false" PublishSymbolsInContainer="false" SystemLibrary="true" LinkAllContent="false" DefaultResolution="CDS_MemMan, 3.3.2.0 (3S - Smart Software Solutions GmbH)" />
+                <Library Name="#CmpPfcx00" Namespace="PFC" HideWhenReferencedAsDependency="false" PublishSymbolsInContainer="false" SystemLibrary="false" LinkAllContent="false" DefaultResolution="CmpPfcx00, * (CODESYS)" />
                 <Library Name="#BreakpointLogging" Namespace="BPLog" HideWhenReferencedAsDependency="false" PublishSymbolsInContainer="false" SystemLibrary="true" LinkAllContent="false" DefaultResolution="Breakpoint Logging Functions, * (3S - Smart Software Solutions GmbH)" />
                 <Library Name="#IoStandard" Namespace="IoStandard" HideWhenReferencedAsDependency="false" PublishSymbolsInContainer="false" SystemLibrary="true" LinkAllContent="true" DefaultResolution="IoStandard, 3.5.17.0 (System)" />
                 <Library Name="#3SLicense" Namespace="_3S_LICENSE" HideWhenReferencedAsDependency="false" PublishSymbolsInContainer="false" SystemLibrary="true" LinkAllContent="false" DefaultResolution="3SLicense, 0.0.0.0 (CODESYS)" ResolverGuid="97c3b452-d9fa-4ac2-9d0c-3d420aa6d95b" />
                 <Library Name="#IoDrvPfc200" Namespace="IoDrvPfc200Lib" HideWhenReferencedAsDependency="false" PublishSymbolsInContainer="false" SystemLibrary="true" LinkAllContent="false" DefaultResolution="IoDrvPfc200, 4.10.0.0 (CODESYS)" />
                 <Library Name="#CAA Device Diagnosis" Namespace="DED" HideWhenReferencedAsDependency="false" PublishSymbolsInContainer="false" SystemLibrary="true" LinkAllContent="false" DefaultResolution="CAA Device Diagnosis, 3.5.21.0 (CAA Technical Workgroup)" />
-                <Library Name="#CmpPfcx00" Namespace="PFC" HideWhenReferencedAsDependency="false" PublishSymbolsInContainer="false" SystemLibrary="false" LinkAllContent="false" DefaultResolution="CmpPfcx00, * (CODESYS)" />
                 <LibraryParameters>
                   <ParameterList LibraryId="#Analyzation">
                     <Parameters>
@@ -35708,11 +35706,6 @@ keep sweeping settings or go and look at the wiring.</xhtml>
             <Object Name="InitMqttDiscovery" ObjectId="917953bc-30d7-43f7-8a60-da3aff81b6b3" />
             <Object Name="FB_init" ObjectId="f32da1ae-1285-4e8e-8817-920bfa2b2319" />
           </Object>
-          <Object Name="FB_HVAC_HEATPUMP_MQTT" ObjectId="e4ae3158-301d-4d32-93d2-ab250edf5f27">
-            <Object Name="FB_init" ObjectId="f32c8a67-ac2a-4e10-9098-d81fb0a36a98" />
-            <Object Name="InitMqtt" ObjectId="9f898ed6-2eea-48cb-bfd6-0977dde2f3ef" />
-            <Object Name="InitMqttDiscovery" ObjectId="e99491fe-bf58-4a36-85ee-728a9c0e1be2" />
-          </Object>
           <Object Name="FB_HVAC_PUMP_MQTT" ObjectId="39be2d00-f00d-472a-b1e9-77ed044d01e5">
             <Object Name="InitMqtt" ObjectId="4a8f823b-d434-4a6c-9e83-9d5e0ff88ba4" />
             <Object Name="InitMqttDiscovery" ObjectId="fec87ef8-6581-4a27-b783-fcef16ca204d" />
@@ -35725,6 +35718,11 @@ keep sweeping settings or go and look at the wiring.</xhtml>
             <Object Name="FB_init" ObjectId="4fc0f2e2-9dac-42c6-969a-af3676c94996" />
           </Object>
           <Object Name="E_HVAC_MODE" ObjectId="c263e4c5-e138-429d-baf2-052e2bd713e1" />
+          <Object Name="FB_HVAC_HEATPUMP_MQTT" ObjectId="e4ae3158-301d-4d32-93d2-ab250edf5f27">
+            <Object Name="FB_init" ObjectId="f32c8a67-ac2a-4e10-9098-d81fb0a36a98" />
+            <Object Name="InitMqtt" ObjectId="9f898ed6-2eea-48cb-bfd6-0977dde2f3ef" />
+            <Object Name="InitMqttDiscovery" ObjectId="e99491fe-bf58-4a36-85ee-728a9c0e1be2" />
+          </Object>
         </Folder>
         <Object Name="Library Manager" ObjectId="b3393e58-851f-4aa0-a1b0-a61ae0cb0514" />
         <Folder Name="MQTT">
@@ -35789,7 +35787,6 @@ keep sweeping settings or go and look at the wiring.</xhtml>
             <Object Name="MQTT_DISCOVERY_BINARY_SENSOR" ObjectId="0d67ec78-e6b4-4f26-bf2b-43df555b3155" />
             <Object Name="MQTT_DISCOVERY_BINARY_SENSOR_ENT_CAT" ObjectId="f38d0a11-6fb0-4437-9129-1a2ced814d4b" />
             <Object Name="MQTT_DISCOVERY_CLIMATE" ObjectId="aa8004f4-139d-44a5-86eb-d18891b8fa63" />
-            <Object Name="MQTT_DISCOVERY_CLIMATE_COOL" ObjectId="3b6b276c-46eb-4801-be18-26cbb73ae020" />
             <Object Name="MQTT_DISCOVERY_COVER" ObjectId="dd6c0c75-adf8-471d-911e-f12786d0e736" />
             <Object Name="MQTT_DISCOVERY_DEVICE" ObjectId="3f9d4e0f-5e86-4c8e-80eb-9132715b6b97" />
             <Object Name="MQTT_DISCOVERY_EVENT" ObjectId="9abbeaa5-90b2-4989-a3c0-9f9049a57374" />
@@ -35807,6 +35804,7 @@ keep sweeping settings or go and look at the wiring.</xhtml>
             <Object Name="MQTT_DISCOVERY_FAN" ObjectId="fb3fe26d-fe23-4358-87c1-ffeea777d962" />
             <Object Name="MQTT_DISCOVERY_COVER_POSITION" ObjectId="da529542-8240-4724-b774-dd369f156566" />
             <Object Name="MQTT_DISCOVERY_TEXT" ObjectId="820be405-a24d-4357-9614-a99c5dbeac83" />
+            <Object Name="MQTT_DISCOVERY_CLIMATE_COOL" ObjectId="3b6b276c-46eb-4801-be18-26cbb73ae020" />
           </Folder>
           <Folder Name="FUNCTION">
             <Object Name="F_STRIP_JSON_ROOT" ObjectId="b4e04fa1-7370-47e1-a5b3-eb4645c8d421" />
